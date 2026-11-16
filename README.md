@@ -393,6 +393,15 @@ it can still use it, so prefer keys with spending limits.
 matches them as `localhost:<port>`. The example kit allows exactly that one
 port (see its comments).
 
+**Extensions, and the npm allowance.** The example kit also runs `pi install`
+for the [pi-subagents](https://pi.dev/packages/pi-subagents) extension when
+the VM is created. To download it, the kit's network policy allows
+`registry.npmjs.org` **in the install phase only**: that phase is open while
+the install hook runs and closed before the agent starts, so the running
+agent gets no npm access. It is the only host the example kit opens besides
+your model server's port. Pi packages run code, so read a package's source
+before pinning it; to go without the extension, see the kit's comments.
+
 ## Reviewing and editing a sandbox
 
 A sandbox's files are on your host, but the agent wrote all of them,

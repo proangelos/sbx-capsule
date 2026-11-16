@@ -29,7 +29,10 @@ how to migrate.
   files for this checkout, outside every VM. The tracked `user-config.example/`
   is its template (copy it with `cp -R user-config.example user-config`;
   `make init` does not): it sets up Pi on a model server on your machine (a
-  kit mixin for `dhi.io/pi:latest`, checked by hand with sbx).
+  kit mixin for `dhi.io/pi:latest`, checked by hand with sbx). The same kit
+  installs the pi-subagents extension at VM creation, which is why it allows
+  `registry.npmjs.org` -- in the network policy's install phase only, closed
+  before the agent starts. The merged kit hasn't been rechecked on a fresh VM.
 
 - `AGENT_INSTRUCTIONS` in `.env`: a list of plain-text instructions written
   into every new sandbox's `AGENTS.md` under "User instructions", ahead of
