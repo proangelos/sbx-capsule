@@ -661,6 +661,12 @@ AGENT_INSTRUCTIONS=(
 )
 ```
 
+By default the list holds one entry, from `.env.default`, asking the agent to
+keep notes, plans, verification steps and other docs about the work in
+`workspace-docs/` at the sandbox root (gitignored in this repo, archived by
+`make destroy` like other root notes). The `AGENT_INSTRUCTIONS` in your
+`.env` are **added after** it, not instead of it.
+
 Each string becomes one bullet, written exactly as given (nothing in it is
 expanded when the sandbox is created). Later lines of a multi-line string
 stay inside its bullet. Like team notes, it's a snapshot: edits apply to

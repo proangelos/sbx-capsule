@@ -33,6 +33,10 @@ how to migrate.
   installs the pi-subagents extension at VM creation, which is why it allows
   `registry.npmjs.org` -- in the network policy's install phase only, closed
   before the agent starts. The merged kit hasn't been rechecked on a fresh VM.
+- A default `AGENT_INSTRUCTIONS` entry (in `.env.default`) asking agents to
+  keep notes, plans and verification docs in `workspace-docs/` at the sandbox
+  root; `/workspace-docs/` is gitignored. `.env`'s `AGENT_INSTRUCTIONS` are
+  added after the default ones, not instead of them.
 
 - `AGENT_INSTRUCTIONS` in `.env`: a list of plain-text instructions written
   into every new sandbox's `AGENTS.md` under "User instructions", ahead of

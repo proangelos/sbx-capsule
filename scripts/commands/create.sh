@@ -530,7 +530,9 @@ $undefined_repo_note
 ## Notes and docs for this sandbox
 
 **Write notes about this work as \`.md\` files at the root of this sandbox**
-(\`$sandbox_dir\`), never inside a repo clone. That covers plans,
+(\`$sandbox_dir\`), never inside a repo clone. If the User instructions above
+name a folder for them (by default \`workspace-docs/\`), put them there
+instead of loose at the root. That covers plans,
 testing/verification steps, investigation notes, and handoff notes --
 anything *about* the work. Docs that are *part of the deliverable* (repo
 docs, ADRs, changelogs, READMEs the pull request should include) still belong in

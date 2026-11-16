@@ -28,6 +28,7 @@ EOF
   assert_ok "make new"
   OUT="$(cat "$TOOL/1/AGENTS.md")"
   assert_contains "the section" "## User instructions"
+  assert_contains "the default is kept, not replaced" "workspace-docs/"
   assert_contains "the first entry" "- Don't commit until I say so."
   # shellcheck disable=SC2016  # the literal text is the point
   assert_contains "text kept literally" '- Keep `$HOME` and $(date) as written'
@@ -44,7 +45,8 @@ test_agents_md_without_user_instructions() {
   mk new
   assert_ok "make new"
   OUT="$(cat "$TOOL/1/AGENTS.md")"
-  assert_not_contains "no empty section" "User instructions"
+  assert_contains "the default instruction" "workspace-docs/"
+  assert_contains "the section" "## User instructions"
   assert_not_contains "no commit rule from the tool" "Git: commit"
   assert_contains "the push rule" "Git: you may push your branch."
 }
@@ -164,6 +166,7 @@ test_new_skips_a_number_with_a_leftover_vm() {
 
 test_doctor_checks_pass() {
   mk new
+  # Two of their own, plus the default from .env.default.
   echo 'AGENT_INSTRUCTIONS=("one" "two")' >> "$TOOL/.env"
   mk doctor
   # The scratch copy can fail checks that depend on where it lives (under
@@ -172,7 +175,7 @@ test_doctor_checks_pass() {
   assert_contains "host safety" "no sbx VM can write this checkout"
   assert_contains "clones" "1 clone(s): nothing in their git config or hooks"
   assert_not_contains "nothing about sbx failing" "couldn't ask sbx"
-  assert_contains "the instructions" "agent instructions: 2"
+  assert_contains "the instructions" "agent instructions: 3"
 }
 
 test_doctor_flags_a_config_others_can_write() {

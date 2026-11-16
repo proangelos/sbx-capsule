@@ -26,3 +26,6 @@
 # kits and kit args files. No VM mounts it. user-config.example/ (tracked)
 # is the template you copy by hand (cp -R).
 /user-config/
+
+# Notes, plans and verification docs about work in progress.
+/workspace-docs/
