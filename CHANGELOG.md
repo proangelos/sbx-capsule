@@ -26,9 +26,10 @@ how to migrate.
   sandbox's own agent, and `make run` notes when a profile changed since
   its VM was made.
 - `user-config/` (gitignored): your own profiles, local kits and kit args
-  files for this checkout, outside every VM. `make init` creates it from the
-  tracked `user-config.example/`, which sets up Pi on a model server on your
-  machine (a kit mixin for `dhi.io/pi:latest`, checked by hand with sbx).
+  files for this checkout, outside every VM. The tracked `user-config.example/`
+  is its template (copy it with `cp -R user-config.example user-config`;
+  `make init` does not): it sets up Pi on a model server on your machine (a
+  kit mixin for `dhi.io/pi:latest`, checked by hand with sbx).
 
 - `AGENT_INSTRUCTIONS` in `.env`: a list of plain-text instructions written
   into every new sandbox's `AGENTS.md` under "User instructions", ahead of

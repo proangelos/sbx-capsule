@@ -2,9 +2,9 @@
 
 Your own files for this checkout of sbx-capsule: agent profiles, local kits
 and kit args files. `user-config/` is gitignored, like `.env`. This folder,
-`user-config.example/`, is the tracked template: `make init` copies it to
-`user-config/` if you don't have one yet (or run
-`cp -R user-config.example user-config`).
+`user-config.example/`, is the tracked template. `make init` doesn't copy it; when you want it, run
+`cp -R user-config.example user-config` (from the tool's folder, and only if
+`user-config/` doesn't exist yet).
 
 No sandbox VM mounts `user-config/`, so no agent can change what the next VM
 is created with. Keep it that way: the tool refuses profiles, kits and args

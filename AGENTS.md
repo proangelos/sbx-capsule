@@ -41,7 +41,7 @@ scripts/
 │   ├── push.sh          make push: fetch a clone's branch out into a staging repo, push it from there; record it in .state/
 │   ├── destroy.sh       make destroy: unsaved-work check, remove VM and clones, archive notes
 │   ├── doctor.sh        make doctor: read-only check of tools, sbx, .env and repos
-│   └── init.sh          make init: create .env from .env.example and user-config/ from user-config.example/, then run doctor
+│   └── init.sh          make init: create .env from .env.example, then run doctor
 └── lib/                 sourced helpers, never executed
     ├── all.sh           the one file commands source; sets TOOL_ROOT, loads the rest in order
     ├── config.sh        declares config vars, sources .env.default then .env; SANDBOX_ROOT
@@ -55,7 +55,7 @@ scripts/
     ├── clone.sh         clone_repo, resumed_banner, init_staging_repo
     ├── host_safety.sh   check_host_exposure: VM mounts, source checkout paths, SSH agent forwarding, skills store mode (make run refuses on these); audit_clone; vms_running_on
     └── vscode.sh        make code: the sandbox's read-only .vscode settings, VS Code and *.sbx SSH checks, finding VS Code
-user-config.example/     tracked template for a user's gitignored user-config/ (agent profiles, local kits, kit args files); make init copies it
+user-config.example/     tracked template for a user's gitignored user-config/ (agent profiles, local kits, kit args files); copied by hand (cp -R), not by make init
 docs/                    DESIGN.md (rationale), DOCKER_SANDBOXES.md (sbx setup and behaviour)
 tests/                   make test: run.sh (runner), lib.sh (scratch copies, assertions), *.test.sh, fake-sbx/sbx
 ```

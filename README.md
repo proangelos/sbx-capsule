@@ -197,7 +197,7 @@ make help
 
 | Command | What it does |
 | --- | --- |
-| `make init` | Copies `.env.example` to `.env` if you don't have one, then checks your tools. Never overwrites an existing `.env`. |
+| `make init` | Copies `.env.example` to `.env` if you don't have one, then checks your tools. Never overwrites an existing `.env`. Doesn't create `user-config/` (see [Kit-based agents](#kit-based-agents-and-profiles)). |
 | `make doctor` | Read-only check of everything the tool needs, listing every problem with how to fix it: bash, git and make versions; `sbx` installed and healthy (via `sbx diagnose`: virtualization, sign-in, network policy); your `.env`; each repo's checkout, `origin` and start branch; whether the VM can reach each repo's git host; and host safety: no sbx VM can write this checkout (outside its sandbox folders) or a source checkout, sbx doesn't forward your SSH agent while `AGENT_GIT_PUSH=no`, `.env` isn't writable by others, plus notes on secrets and settings that widen what a VM can reach; and each sandbox clone's git config and hooks, for anything that would run on the host if git there used it. |
 | `make new` | Creates the next numbered sandbox (`<n>/`, or `<n>-<TITLE>/`) with a clone of each repo. With no repos to clone, or with `EMPTY=1`, the sandbox starts empty, for `make add` to fill. `AGENT=<name>` gives it its own agent (see [Choosing an agent](#choosing-an-agent)). |
 | `make run` | Starts the sandbox's agent (its own, else `AGENT`) in its VM, creating the VM on first use and reattaching after. `ARGS` are extra arguments for the agent. `FRESH=1` removes the sandbox's VM first and creates a new one from your current `.env`, to pick up a changed `AGENT` or `SBX_CREATE_FLAGS`: the sandbox's files stay, the agent's history inside the VM goes. `AGENT=<name>` makes that the sandbox's own agent (with `FRESH=1` if its VM runs another). Refuses to start while any sbx VM can write this checkout (outside its sandbox folders) or a source checkout, or while sbx forwards your SSH agent with `AGENT_GIT_PUSH=no` or mounts your agent's skills store writable (`skills.defaultMode=readwrite`) (see Troubleshooting). |
@@ -353,9 +353,10 @@ sandbox can use it with `AGENT=<name>`.
 **Your own files: `user-config/`.** Profiles, local kits and kit args files
 go in `user-config/` in the tool's folder: gitignored like `.env`, separate
 for each checkout of the tool, and mounted by no VM, so no agent can change
-what the next VM is created with. `make init` creates it from the tracked
-`user-config.example/`, which sets up Pi on a local model server (its
-README.md has the steps).
+what the next VM is created with. Create it from the tracked
+template with `cp -R user-config.example user-config` (`make init` doesn't).
+The template sets up Pi on a local model server (its README.md has the
+steps).
 
 **A profile** is `user-config/agents/<name>.env`, plain bash like `.env`,
 setting only these (anything else is refused):

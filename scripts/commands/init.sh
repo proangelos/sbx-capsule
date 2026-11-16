@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# First-time setup: create your .env from .env.example and user-config/ from
-# user-config.example/ if you don't have them yet, then check this machine
-# with doctor.sh. Installs nothing, and never touches an existing .env or
-# user-config/.
+# First-time setup: create your .env from .env.example if you don't have one
+# yet, then check this machine with doctor.sh. Installs nothing, and never
+# touches an existing .env. It doesn't create user-config/: copy the tracked
+# template yourself when you want it (cp -R user-config.example user-config).
 #
 # Usage: scripts/commands/init.sh        (or: make init)
 #
@@ -13,11 +13,6 @@ set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/all.sh"
 doctor="$(dirname "${BASH_SOURCE[0]}")/doctor.sh"
-
-if [[ ! -e "$USER_CONFIG_DIR" && -d "$TOOL_ROOT/user-config.example" ]]; then
-  cp -R "$TOOL_ROOT/user-config.example" "$USER_CONFIG_DIR"
-  echo "${C_GREEN}Created${C_RESET} $USER_CONFIG_DIR from user-config.example/ (agent profiles and kits; see its README.md)."
-fi
 
 if [[ -f "$ENV_FILE" ]]; then
   echo "You already have $ENV_FILE -- leaving it as it is."
@@ -37,6 +32,9 @@ ${C_BOLD}Next:${C_RESET}
      SOURCE_BRANCHES entry for each (.env.example explains every setting).
   2. make doctor     checks your repos too
   3. make new WITH="<repo> ..."   then   make run N=<n>
+
+Optional: Pi or other kit-based agents? cp -R user-config.example user-config
+(see user-config.example/README.md).
 EOF
 (( rc == 0 )) || echo "Fix the problems above first; make run needs sbx working."
 exit "$rc"
