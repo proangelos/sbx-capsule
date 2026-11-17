@@ -38,6 +38,17 @@ if [[ -f "$state_dir/pushed" && ! -L "$state_dir/pushed" ]]; then
   done < "$state_dir/pushed"
 fi
 
+# Commits make export put in a source checkout branch from this sandbox,
+# by repo: export.sh records them outside the sandbox (in .state/, which no
+# VM can write), since a clone doesn't know its commit now sits on a local
+# branch on the host.
+declare -A EXPORTED=()
+if [[ -f "$state_dir/exported" && ! -L "$state_dir/exported" ]]; then
+  while read -r r s _; do
+    [[ "$s" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] && EXPORTED[$r]+=" $s"
+  done < "$state_dir/exported"
+fi
+
 # unsaved_work <repo dir> [<label> <depth>]  -- prints a short reason per kind
 # of unsaved work. Every git call is checked: if git can't answer (files the
 # VM left owned by root, a corrupt index, ...), that's printed as a reason
@@ -75,11 +86,12 @@ unsaved_work() {
   # HEAD as well as every branch: a detached HEAD's commits are on no branch.
   # Absorbed submodules (whose .git is a file) keep their branches and
   # stashes in the outer repo's .git, so only what's checked out is judged.
-  # Commits make push sent from this clone count as saved too (PUSHED); a
-  # recorded commit the clone no longer has is left out, not an error.
+  # Commits make push sent from this clone count as saved too (PUSHED), as
+  # do commits make export put on a local branch (EXPORTED); a recorded
+  # commit the clone no longer has is left out, not an error.
   local pushed=() s
   if [[ -z "$label" ]]; then
-    for s in ${PUSHED[${d##*/}]:-}; do
+    for s in ${PUSHED[${d##*/}]:-} ${EXPORTED[${d##*/}]:-}; do
       sandbox_git "$d" cat-file -e "$s^{commit}" 2>/dev/null && pushed+=("$s")
     done
   fi
@@ -295,7 +307,7 @@ if (( ${#leftovers[@]} )); then
 fi
 
 if rmdir "$sandbox_dir" 2>/dev/null; then
-  rm -rf -- "$state_dir"   # make push's record, now that its commits are pushed or gone
+  rm -rf -- "$state_dir"   # make push's and make export's records, now that their commits are saved or gone
   rmdir "$SANDBOX_ROOT/.state" 2>/dev/null || true
   echo "${C_GREEN}sandbox $n destroyed${C_RESET}"
 else

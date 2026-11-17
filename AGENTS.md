@@ -39,6 +39,7 @@ scripts/
 │   ├── list.sh          make list: sandboxes, their repos and VM state, plus leftover VMs
 │   ├── fetch.sh         make fetch: fetch origin into a staging repo, hand new commits to the agent as a bundle
 │   ├── push.sh          make push: fetch a clone's branch out into a staging repo, push it from there; record it in .state/
+│   ├── export.sh        make export: fetch a clone's branch out into a staging repo, then fetch it into a local branch of the source checkout; record it in .state/
 │   ├── destroy.sh       make destroy: unsaved-work check, remove VM and clones, archive notes
 │   ├── doctor.sh        make doctor: read-only check of tools, sbx, .env and repos
 │   └── init.sh          make init: create .env from .env.example, then run doctor
@@ -96,8 +97,13 @@ doing a task. Keep repo/branch detail in the sandbox `README.md` and have its
   building outside and moving in (`move_into_sandbox`). Print names from it
   through `safe_text`. docs/DESIGN.md, "The sandbox folder is untrusted on
   the host", has the reasoning.
-- **Source checkouts are read-only to the tool.** Clone from them, fetch
-  from them; never create branches, write config or run hooks in them.
+- **Source checkouts are read-only to the tool, with one exception.**
+  Clone from them, fetch from them; never create branches, write config or
+  run hooks in them. The single write the tool makes into a source checkout
+  is `make export`'s fetch, which creates or fast-forwards the user-named
+  branch with hooks, `FETCH_HEAD` and auto-gc switched off; it never
+  force-fetches, never writes a repo's source branch, and leaves the
+  working tree alone.
 - **`GENERATED_FILES` (`sandbox.sh`) is a contract with `destroy.sh`.** Every
   file `create.sh` writes at a sandbox root must be listed there, or it
   gets archived as a "note" on teardown (make fetch's bundles match

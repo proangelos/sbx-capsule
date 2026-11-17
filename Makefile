@@ -24,7 +24,7 @@ export $(TARGET_VARS)
 CLI_AGENT := $(if $(filter command line,$(origin AGENT)),$(value AGENT))
 export CLI_AGENT
 
-.PHONY: help init doctor new list run code stop prune add fetch push destroy test
+.PHONY: help init doctor new list run code stop prune add fetch push export destroy test
 .DEFAULT_GOAL := help
 
 help: ## Show this help
@@ -108,6 +108,16 @@ fetch: ## Fetch origin's new commits for a sandbox's clones, as bundles the agen
 push: ## Push a sandbox clone's branch from the host, safely (make push N=<n> REPO="repo ..." [AS=branch] [YES=1])
 	@test -n "$$N" -a -n "$$REPO" || { echo "usage: make push N=<sandbox number> REPO=\"<repo> ...\" [AS=<branch>]" >&2; exit 1; }
 	@"$(CMD)/push.sh" "$$N" "$$REPO"
+
+# Exports a sandbox clone's commits to a local branch in the repo's source
+# checkout, without pushing to origin and without running git in the clone
+# (its config is the agent's). Commits only: uncommitted files are make
+# copy's territory.
+# make export N=3 REPO=api AS=review/login-fix
+# make export N=3 REPO="api web" AS=review/login-fix YES=1
+export: ## Export a sandbox clone's commits to a local branch in its source checkout (make export N=<n> REPO="repo ..." AS=branch [YES=1])
+	@test -n "$$N" -a -n "$$REPO" -a -n "$$AS" || { echo "usage: make export N=<sandbox number> REPO=\"<repo> ...\" AS=<branch> [YES=1]" >&2; exit 1; }
+	@"$(CMD)/export.sh" "$$N" "$$REPO"
 
 # make destroy N=3
 # make destroy N=3 FORCE=1          even if a repo has unsaved work

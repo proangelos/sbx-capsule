@@ -206,6 +206,7 @@ make help
 | `make prune` | Removes the VMs left over from sandboxes that are gone (a sandbox folder removed by hand, or destroyed while `sbx` wasn't installed), so `make new` can use their numbers again. Lists them and asks once; `YES=1` skips the question. Only ever this checkout's VMs, never other `sbx` VMs on the machine. |
 | `make add` | Clones more repos into an existing sandbox, the same way `make new` would. Shows up in a running VM immediately. |
 | `make push` | Pushes each named clone's branch to its repo's `origin` from the host, without running git in the clone: fetches it out, shows the commits, asks, then pushes. To `PUSH_AS`, or `AS=<branch>` if the sandbox has none. Never force-pushes or pushes to a source branch. See [Pushing from the host](#pushing-from-the-host). |
+| `make export` | Takes each named clone's commits into a local branch in its source checkout, without pushing to origin and without running git in the clone: fetches the branch out, shows the commits, asks, then creates or fast-forwards the branch you name (`AS=<branch>`). Never force-fetches, never writes a repo's source branch, and refuses an `AS` that's checked out in a source checkout or one of its worktrees. A repo with no commits beyond its source branch is a note, not a question. See [Exporting to your source checkout](#exporting-to-your-source-checkout). |
 | `make fetch` | Fetches what's new on each clone's `origin` from the host, with your credentials, and leaves it in the sandbox as `.fetch-<repo>.bundle` for the agent to apply inside the VM. Never runs git in the clone, and the VM needs no network access. Every clone in the sandbox unless `REPO` names some. See [Fetching from the host](#fetching-from-the-host). |
 | `make destroy` | Stops the VM, checks the clones, then removes the VM, the clones and the generated files, and archives any notes. Refuses if any repo has uncommitted changes, stashes, unpushed commits (a detached HEAD's included), a rebase or merge in progress, or can't be read by git, unless `FORCE=1`. |
 | `make list` | Lists your sandboxes with their repos and the state of each one's VM (running, stopped, or none yet), plus any VMs left over from sandboxes that are gone. Shows only VMs this checkout made, never other `sbx` VMs on the machine. |
@@ -611,6 +612,47 @@ editor or agent that runs project config on open, such as Claude Code's
 `.claude/settings.json` hooks, VS Code tasks, or direnv's `.envrc`, would run
 whatever the agent wrote there. Building or running the agent's code on the
 host is the same trust decision as merging it.
+
+## Exporting to your source checkout
+
+`make export` takes a clone's commits into a local branch of its source
+checkout, without pushing to origin and without ever running git with the
+clone as its repository (its `.git` is the agent's to write):
+
+```sh
+make export N=3 REPO=api AS=review/login-fix
+make export N=3 REPO="api web" AS=review/login-fix YES=1
+```
+
+Per repo, it reads the branch the sandbox works on (`PUSH_AS`, else
+`sandbox/<n>/<repo>`, from `.state/` -- never from the sandbox) out of the
+clone into a temporary bare repo outside it: the same fetch `make push` and
+`make fetch` use, through `upload-pack`, with the file transport only and
+every object checked. It shows the commits, asks, then creates or
+fast-forwards `AS` in the **source checkout** with one `git fetch` into it
+(its hooks, `FETCH_HEAD` and auto-gc switched off). It never force-fetches
+and never writes a repo's source branch: an `AS` that already exists with
+commits the clone doesn't have is refused, as is an `AS` checked out in a
+source checkout or one of its worktrees. `YES=1` skips the question.
+
+A repo with no commits beyond its source branch gets a note instead of a
+question, and it names what to do next: ask the agent to commit, set
+`AGENT_INSTRUCTIONS` in `.env` for the next sandbox, or commit it yourself
+in `make code N=<n>` -- uncommitted files are `make copy`'s territory. Only
+commits are exported, and the summary always ends with a reminder that
+uncommitted changes in the clone stay there.
+
+`make destroy` counts the exported commits as saved (recorded in
+`.state/`, like `make push`'s), so the clone can be removed afterwards.
+
+Nothing is pushed, and the clone and its `origin/*` stay as they were, so
+undoing an export is a matter for the source checkout alone: delete the
+branch or move it back (`git -C <source checkout> branch -D <AS>`), and the
+next `make export` will create or fast-forward it again. It needs a git that
+accepts `git fetch --no-write-fetch-head` (the tool probes for the flag
+rather than pinning a version), because the fetch that writes `AS` must not
+touch the source checkout's `FETCH_HEAD`; `make doctor` notes a git without
+it.
 
 ## Fetching from the host
 

@@ -46,6 +46,19 @@ git_has_upload_pack_fix() {
   version_at_least "$v" "$fixed"
 }
 
+# git_supports_export <repo>  -- true if this git understands
+# `git fetch --no-write-fetch-head`, which make export needs to keep its
+# staging->source-checkout fetch from writing FETCH_HEAD in the checkout.
+# Probed, not version-checked: no released version is pinned down for the
+# flag. The probe must run inside a real git repository: outside one, a bad
+# path and a missing repository both exit 128. Inside one, 129 means the
+# option is unknown and 128 (the bad path) means it was accepted.
+git_supports_export() {
+  local rc=0
+  git -C "$1" fetch --no-write-fetch-head /nonexistent/sbx-export-probe >/dev/null 2>&1 || rc=$?
+  [[ $rc -eq 128 ]]
+}
+
 # warn_old_git  -- one warning line if this git's release series never got
 # an upstream fix for either CVE above (before 2.30 and 2.39). A version
 # number can't show a distribution's backported fix, and distributions

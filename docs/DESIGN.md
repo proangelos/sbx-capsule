@@ -318,6 +318,35 @@ from `develop`, say) and build commits that fast-forward it, since the
 clone holds every `origin/*` branch. `make add` reads the same record, for
 the branch new clones track.
 
+## Exporting to a local branch: the same two hops, writing a local branch
+
+`make export` is `make push` without a network destination. The branch
+comes out of the clone over the same first hop -- a bare staging repo,
+`upload-pack`, the file transport only, fsck on -- and the second hop is a
+`git fetch` into the **source checkout** instead of a push to `origin`:
+`refs/sandbox/export` from the staging repo into `refs/heads/<AS>`, with
+no `+` on the refspec, so git itself refuses a non-fast-forward. Plain git
+in the source checkout is already allowed (it's the user's repo, and
+`init_staging_repo` reads its `origin`); hooks, auto-gc and `FETCH_HEAD`
+(`--no-write-fetch-head`; the tool probes for the flag
+rather than pinning a git version) are switched off.
+
+The branch it reads is the sandbox's `PUSH_AS` if it has one, otherwise
+`sandbox/<n>/<repo>` -- `make push`'s rule, from the host-side record,
+never from the sandbox. `AS` never defaults and is checked like a new
+`PUSH_AS`: a `sandbox/*` name, a repo's source branch, or a branch checked
+out in a source checkout or one of its worktrees is refused. An `AS` that
+already exists is only fast-forwarded; its having commits the clone doesn't
+have is an error, never a force fetch.
+
+The staging repo borrows the source checkout's objects
+(`objects/info/alternates`), so the fetch in copies only what the checkout
+lacks, and a repo with no commits beyond its source branch gets a note --
+with what to do next, from `AGENT_INSTRUCTIONS` to `make copy` -- not a
+question. The exported commit is recorded in `.state/<sandbox>/exported`,
+next to `make push`'s `pushed` record, so `make destroy` counts it as
+saved.
+
 ## Fetching from the host: a bundle the agent applies
 
 `make fetch` is `make push` in reverse, under the same rule: git never runs

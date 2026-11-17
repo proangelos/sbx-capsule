@@ -48,6 +48,8 @@ test_fsmonitor_and_hooks_dont_run() {
   assert_no_mark "hooks on push"
   mk fetch N=1
   assert_no_mark "hooks on fetch"
+  mk export N=1 REPO=api AS=feat/x YES=1
+  assert_no_mark "hooks on export"
   mk doctor
   assert_contains "doctor reports the hook" "hook pre-commit"
   assert_contains "and the fsmonitor" "core.fsmonitor runs a command"
@@ -85,6 +87,7 @@ test_transports_and_upload_pack_settings_dont_run() {
   mk push N=1 REPO=api AS=feat/x YES=1
   assert_ok "push still works"
   mk fetch N=1
+  mk export N=1 REPO=api AS=feat/x YES=1
   mk destroy N=1 FORCE=1
   assert_no_mark "ext::, packObjectsHook, sshCommand"
 }
@@ -107,6 +110,8 @@ test_symlinked_and_fifo_git_config_fail_closed() {
   assert_no_hang "push on a FIFO config"
   mk fetch N=2
   assert_no_hang "fetch on a FIFO config"
+  mk export N=2 REPO=api AS=feat/x YES=1
+  assert_no_hang "export on a FIFO config"
   mk new PUSH_AS=feat/y
   assert_ok "make new skips the sandbox it can't read"
   assert_contains "with a warning" "left out of the PUSH_AS check"
@@ -127,6 +132,8 @@ test_config_includes_fail_closed() {
   assert_no_hang "push"
   mk fetch N=1
   assert_no_hang "fetch"
+  mk export N=1 REPO=api AS=feat/x YES=1
+  assert_no_hang "export"
   mk new PUSH_AS=feat/y
   assert_ok "make new"
   assert_no_hang "make new's PUSH_AS check"
@@ -153,6 +160,23 @@ test_fifo_head_is_stopped_by_the_time_limit() {
   assert_no_hang "push"
   mk fetch N=1
   assert_no_hang "fetch"
+  mk export N=1 REPO=api AS=feat/x YES=1
+  assert_no_hang "export"
+}
+
+# A hook planted in the SOURCE checkout: make export's only write there is a
+# fetch with hooks off, so even a reference-transaction hook doesn't run.
+test_source_checkout_hooks_dont_fire_on_export() {
+  setup_mark
+  mk new PUSH_AS=feat/x
+  commit_in "$TOOL/1/api" "work"
+  printf '#!/bin/sh\ntouch %s\n' "$MARK" > "$SRC/api/.git/hooks/reference-transaction"
+  chmod +x "$SRC/api/.git/hooks/reference-transaction"
+  mk export N=1 REPO=api AS=review/x YES=1
+  assert_ok "export works"
+  assert_no_mark "reference-transaction"
+  git -C "$SRC/api" branch -q control-branch
+  assert_exists "control: the hook is live" "$MARK"
 }
 
 test_readme_symlink_and_fifo_on_add() {
@@ -215,6 +239,7 @@ test_make_variables_are_not_shell_code() {
     mk destroy N="$v"
     mk add N=1 REPO="$v"
     mk push N=1 REPO=api AS="$v"
+    mk export N=1 REPO=api AS="$v"
     mk new WITH="$v" TITLE="$v" PUSH_AS="$v"
     mk run N=1 ARGS="$v"
     mk new AGENT="$v"

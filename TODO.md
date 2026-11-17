@@ -51,6 +51,18 @@ Planned work for sbx-capsule, most important first within each section.
 
 ## Later
 
+- [ ] **Warn on uncommitted work in `make export` (opt-in `CHECK=1`)**
+  - Why: export moves commits only, and the agent doesn't commit by
+    default, so an export that exports little can leave work behind in the
+    clone. The "nothing to export" note and the summary reminder cover the
+    common case; knowing for sure that a clone has uncommitted changes
+    needs `git status` through `sandbox_git`, which needs the VM stopped
+    (as in `make destroy`).
+  - Done when: `make export N=<n> CHECK=1` stops the VM, checks each
+    named clone with `sandbox_git` (hooks off, `core.fsmonitor` off),
+    reports uncommitted changes per clone before the confirmation, and a
+    test covers both a clean and a dirty clone.
+
 ## Research
 
 - [ ] **Support agents beyond sbx's built-in list (e.g. Pi)**

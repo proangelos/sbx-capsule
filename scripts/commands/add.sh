@@ -42,7 +42,7 @@ marker="<!-- make add inserts entries above this line -->"
 # running VM sees the sandbox folder live, and an agent could otherwise edit
 # a half-made clone's .git/config before this script's own git commands on
 # it (fetch, switch) ran -- core.sshCommand, say, which fetch would run.
-staging="$(mktemp -d "$SANDBOX_ROOT/.staging.XXXXXX")"
+staging="$(new_staging_dir "$SANDBOX_ROOT")"
 trap 'rm -rf -- "$staging"' EXIT
 
 resumed=()

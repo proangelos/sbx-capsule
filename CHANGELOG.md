@@ -11,6 +11,23 @@ how to migrate.
 
 ### Added
 
+- `make export N=<n> REPO="<repo> ..." AS=<branch> [YES=1]`: takes a
+  clone's commits into a local branch in its source checkout, without
+  pushing to origin and without ever running git with the clone as its
+  repository (its config and hooks are the agent's). Reads the sandbox's
+  `PUSH_AS` branch (else `sandbox/<n>/<repo>`) out of the clone over a
+  staging fetch (`upload-pack`, the file transport only, fsck on), shows
+  the commits, asks, then creates or fast-forwards `AS` in the source
+  checkout with one `git fetch` (hooks off, no `FETCH_HEAD`, no force). `AS`
+  is required, and `sandbox/*` names, a repo's source branch, and a branch
+  checked out in a source checkout or one of its worktrees are refused. A
+  repo with no commits beyond its source branch gets a note, not a question
+  (it names `AGENT_INSTRUCTIONS` and `make copy`), and the summary always
+  ends with the reminder that uncommitted changes stay in the clone. `make
+  destroy` counts exported commits as saved (`.state/<n>/exported`, next to
+  `make push`'s record). Needs a git that accepts
+  `git fetch --no-write-fetch-head` (probed for, not version-pinned);
+  `make doctor` notes a git without it.
 - Agent profiles: `user-config/agents/<name>.env` names an agent (built-in
   or a kit reference such as `dhi.io/pi:latest`) with its `ARGS`, extra
   `sbx run` flags for creating its VM (`CREATE_FLAGS`, e.g. `--kit`) and the

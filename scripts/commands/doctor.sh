@@ -82,6 +82,17 @@ else
     note "git $git_version predates the upstream fix for CVE-2024-32465 (git upload-pack on an untrusted repo; make push and make fetch run it in the clone, which the agent writes)" \
       "if your distribution keeps git patched with security updates you're covered; otherwise upgrade to git 2.45.1 or newer"
   fi
+  # make export's fetch into a source checkout must not write its
+  # FETCH_HEAD, which takes a git that understands
+  # `fetch --no-write-fetch-head`. Probed in a throwaway repo (the flag is
+  # probed, not version-checked).
+  probe_repo="$(mktemp -d)"
+  git init -q "$probe_repo"
+  if ! git_supports_export "$probe_repo"; then
+    note "git $git_version doesn't understand 'git fetch --no-write-fetch-head' -- make export won't work on it (it needs that to keep its fetch from writing FETCH_HEAD in the source checkouts)" \
+      "upgrade git until make export stops refusing it (the tool probes for the flag, not a version)"
+  fi
+  rm -rf -- "$probe_repo"
 fi
 
 if command -v make >/dev/null 2>&1; then
@@ -435,12 +446,13 @@ if have_sbx; then
   (( orphans )) || ok "$sandbox_count sandbox(es), no leftover sbx VMs"
 fi
 
-# Staging folders (make add, make push) left by a run that was interrupted.
+# Staging folders (make add, make push, make fetch, make export, make code)
+# left by a run that was interrupted.
 shopt -s nullglob
 staging_left=("$SANDBOX_ROOT"/.staging.*)
 shopt -u nullglob
 if (( ${#staging_left[@]} )); then
-  note "${#staging_left[@]} leftover .staging.* folder(s) from an interrupted make add or make push" \
+  note "${#staging_left[@]} leftover .staging.* folder(s) from an interrupted make add, push, fetch, export or code" \
     "if no make command is running, remove them: rm -rf $SANDBOX_ROOT/.staging.*"
 fi
 

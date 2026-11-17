@@ -93,6 +93,45 @@ test_push_sends_the_branch() {
   assert_ok "pushed work counts as saved on destroy"
 }
 
+# ---------- make export ----------
+
+test_export_creates_the_local_branch() {
+  mk new PUSH_AS=feat/x
+  commit_in "$TOOL/1/api" "agent work"
+  local refs_before fh_before
+  refs_before="$(git -C "$SRC/api" for-each-ref refs/remotes)"
+  fh_before="$(cat "$SRC/api/.git/FETCH_HEAD" 2>/dev/null)"
+  mk export N=1 REPO=api AS=review/feat YES=1
+  assert_ok "make export"
+  assert_eq "the source checkout has the agent's commit" \
+    "$(git -C "$SRC/api" rev-parse refs/heads/review/feat)" "$(git -C "$TOOL/1/api" rev-parse HEAD)"
+  assert_eq "the clone is untouched" \
+    "$(git -C "$TOOL/1/api" symbolic-ref --short HEAD)" "feat/x"
+  assert_eq "origin/* unchanged" \
+    "$(git -C "$SRC/api" for-each-ref refs/remotes)" "$refs_before"
+  assert_eq "FETCH_HEAD unchanged" \
+    "$(cat "$SRC/api/.git/FETCH_HEAD" 2>/dev/null)" "$fh_before"
+  assert_exists "the export is recorded outside the sandbox" "$TOOL/.state/1/exported"
+  mk destroy N=1
+  assert_ok "exported work counts as saved on destroy"
+}
+
+test_export_fast_forwards_and_reruns_cleanly() {
+  mk new PUSH_AS=feat/x
+  commit_in "$TOOL/1/api" "first"
+  mk export N=1 REPO=api AS=review/feat YES=1
+  assert_ok "first export"
+  commit_in "$TOOL/1/api" "second"
+  mk export N=1 REPO=api AS=review/feat YES=1
+  assert_ok "second export"
+  assert_contains "fast-forwards" "fast-forwards review/feat"
+  assert_eq "the new tip" \
+    "$(git -C "$SRC/api" rev-parse refs/heads/review/feat)" "$(git -C "$TOOL/1/api" rev-parse HEAD)"
+  mk export N=1 REPO=api AS=review/feat YES=1
+  assert_ok "an export with nothing new"
+  assert_contains "already exported" "already exported"
+}
+
 test_destroy_leaves_only_the_archive() {
   mk new
   echo "my notes" > "$TOOL/1/notes.md"

@@ -318,7 +318,37 @@ snapshot_sandbox_file() {
 # run refuses while one could). make destroy removes it with the sandbox.
 #   push_as   the sandbox's PUSH_AS, or an empty line (create.sh)
 #   pushed    "<repo> <sha>" per commit make push sent (push.sh)
+#   exported  "<repo> <sha> <AS>" per commit make export put in a source
+#             checkout branch (export.sh)
+#   agent     the sandbox's own agent, or an empty line (profiles.sh)
+#   agent_sum a checksum of the profile it was made from (profiles.sh)
 state_dir_of() { printf '%s\n' "$SANDBOX_ROOT/.state/$(basename "$1")"; }
+
+# new_staging_dir <root>  -- a temporary .staging folder under <root>,
+# outside every clone (staging repos are never built in a clone's .git,
+# which the agent can rewrite). mktemp fails with a message of its own, and
+# set -e stops the script there.
+new_staging_dir() {
+  mktemp -d "$1/.staging.XXXXXX" 2> /dev/null
+}
+
+# record_export <sandbox_dir> <repo> <sha> <branch>  -- records a commit
+# make export put in a source checkout branch, so make destroy counts it
+# as saved.
+record_export() {
+  local d
+  d="$(state_dir_of "$1")"
+  mkdir -p "$d" && printf '%s %s %s\n' "$2" "$3" "$4" >> "$d/exported"
+}
+
+# read_exports <sandbox_dir>  -- prints the sandbox's exported lines, one
+# per line, "<repo> <sha> <AS>"; nothing if there are none.
+read_exports() {
+  local f
+  f="$(state_dir_of "$1")/exported"
+  [[ -f "$f" ]] && cat "$f"
+  return 0
+}
 
 # record_push_as <sandbox_dir> <push_as>  -- writes the push_as record.
 record_push_as() {
