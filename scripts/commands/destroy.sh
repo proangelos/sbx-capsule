@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Tear down a numbered sandbox: remove its Docker Sandbox (sbx) VM, delete
-# each repo, remove the generated files, archive any notes, and remove the
-# sandbox dir. Matches by leading index regardless of an optional "-<title>"
-# suffix on the dir name (e.g. "3" finds both "3/" and "3-loginFix/").
+# each repo, remove the generated files, remove the symlinks and other
+# special files the agent left anywhere in the folder (what they point at is
+# untouched), archive any other notes, and remove the sandbox dir. Matches by
+# leading index regardless of an optional "-<title>" suffix on the dir name
+# (e.g. "3" finds both "3/" and "3-loginFix/").
 #
 # Usage: scripts/commands/destroy.sh <n>   (or: make destroy N=3)
 #   FORCE=1   remove even if some repo has unsaved work
@@ -270,17 +272,16 @@ if [[ -d "$sandbox_dir/.vscode" && ! -L "$sandbox_dir/.vscode" ]]; then
   rmdir "$sandbox_dir/.vscode" 2>/dev/null || true
 fi
 
-# A symlink at the root isn't a note, and archiving it would leave a link
-# to wherever the agent pointed it (~/.ssh, say) in .archive/: remove the
-# link, never its target.
-shopt -s dotglob nullglob
-for f in "$sandbox_dir"/*; do
-  if [[ -L "$f" ]]; then
-    rm -f -- "$f"
-    echo "removed symlink $(safe_text "${f##*/}") (not archived; what it pointed at is untouched)"
-  fi
-done
-shopt -u dotglob nullglob
+# A symlink (or FIFO, socket or device) anywhere under the root isn't a
+# note, and archiving it would leave a link to wherever the agent pointed it
+# (~/.ssh, say) in .archive/ -- and a FIFO there would hang any later
+# `grep -r` over the archive. find -P lists every entry without following
+# any link, so a symlinked folder is one entry (the link), never its
+# contents. Remove the entry, never what it points at.
+while IFS= read -r -d '' f; do
+  rm -f -- "$f"
+  echo "removed $(safe_text "${f#"$sandbox_dir"/}") (not a file or folder -- not archived; whatever it pointed at is untouched)"
+done < <(find -P "$sandbox_dir" -mindepth 1 ! -type f ! -type d -print0)
 
 # Anything else left at the root is notes written during the work
 # (PLAN-*.md, VERIFY-*.md, ... -- see the generated AGENTS.md), so archive it
