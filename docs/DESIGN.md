@@ -174,8 +174,9 @@ treat what's in it as data, never as code:
   (one git process) before running the command (another). A VM rewriting
   the config in between slips a filter through: a test that swapped it in
   a loop got one to run within a few calls. So `make destroy` stops the
-  sandbox's VM before running git in its clones (`vms_running_on`), and
-  refuses while any other VM can write the folder or sbx can't say. Only
+  sandbox's VM before running git in its clones (`quiesce_sandbox`, built on
+  `vms_running_on`), and refuses while any other VM can write the folder or
+  sbx can't say. Only
   `git config`, which never runs a filter, is used while a VM may be
   running (`make add`, `make doctor`).
 - **Hangs.** Without running anything, the VM can make git block forever:
@@ -501,7 +502,9 @@ can't read a repo, or the check dies partway, that repo counts as unsaved.
 errs on the side of keeping.
 
 Then it removes the sandbox's VM, the clones and exactly the files
-`create.sh` generated (`GENERATED_FILES` in `scripts/lib/sandbox.sh`).
+`create.sh` generated (`GENERATED_FILES` in `scripts/lib/sandbox.sh`), and
+the symlinks and other special files the agent left anywhere in the folder
+(`special_entries_under`, find -P): the entry goes, never what it points at.
 Anything else left at the sandbox root -- notes files, dotfiles -- is moved to
 `.archive/<n>-<title>/` rather than deleted. Sandbox numbers are reused
 once the highest is destroyed, so an existing archive dir is never merged

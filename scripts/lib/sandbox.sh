@@ -53,6 +53,17 @@ has_symlink_under() {
   return 1
 }
 
+# special_entries_under <root>  -- every entry anywhere under <root> that
+# is not a regular file or folder: a symlink, a FIFO, a socket, a device,
+# one NUL-separated full path per entry, in find's order. find -P, never
+# -L: a link is one entry (itself), and a symlinked folder's contents are
+# never listed. <root> itself is not listed (-mindepth 1). The agent's
+# handiwork is untrusted: callers remove or skip the entries, never follow
+# them (destroy.sh removes them before archiving the notes).
+special_entries_under() {
+  find -P "$1" -mindepth 1 ! -type f ! -type d -print0
+}
+
 # Files create.sh writes at a sandbox's root; destroy.sh deletes exactly
 # these (anything else there is notes, and gets archived). create.sh and
 # run.sh also write .vscode/settings.json (scripts/lib/vscode.sh), which
@@ -112,7 +123,7 @@ FETCH_BUNDLE_GLOB='.fetch-*.bundle'
 # another, so a config change in between would let a filter through. Only
 # `git config` (which never runs a filter) is safe while a VM can change the
 # clone; for anything else, stop the VM first (destroy.sh does, through
-# vms_running_on in host_safety.sh).
+# quiesce_sandbox in host_safety.sh).
 sandbox_git() {
   local dir="$1" rec key name sub val seen=$'\n' overrides=() list rc=0
   shift

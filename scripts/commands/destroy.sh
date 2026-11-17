@@ -145,33 +145,13 @@ git_error() {
 CHECK_DONE="-- unsaved_work done $RANDOM$RANDOM$RANDOM --"
 
 # ---- 0. nothing may change the clones while they're checked ----
-# sandbox_git reads a clone's config to switch its filters off, then runs
-# git again for the check itself. A VM rewriting the config in between
-# would slip a filter command through, to run on the host -- so the
-# sandbox's own VM is stopped first (it's removed in step 2 anyway, and
-# make run restarts it if the checks stop the teardown), and any other VM
-# that can write the folder makes this refuse.
-# The sandbox's own VM: sandbox_vm, so a VM merely named like it but not
-# mounting this folder counts as another VM.
-rc=0
-name="$(sandbox_vm "$sandbox_dir")" || rc=$?
-(( rc != 2 )) \
-  || die "couldn't ask sbx for sandbox $n's VM, so the clones can't be checked safely -- check sbx works (sbx diagnose), then try again. Nothing was removed."
-(( rc == 0 )) || name=""
-running="$(vms_running_on "$sandbox_dir")" \
-  || die "couldn't ask sbx which VMs are running on $sandbox_dir, so the clones can't be checked safely -- check sbx works (sbx diagnose), then try again. Nothing was removed."
-others=()
-stop_own=""
-while IFS= read -r vm; do
-  [[ -n "$vm" ]] || continue
-  if [[ -n "$name" && "$vm" == "$name" ]]; then stop_own=1; else others+=("$vm"); fi
-done <<< "$running"
-(( ${#others[@]} == 0 )) \
-  || die "running sbx VM(s) other than this sandbox's can write $sandbox_dir: ${others[*]} -- stop them (sbx stop <name>), then run make destroy again. Nothing was removed."
-if [[ -n "$stop_own" ]]; then
-  echo "stopping sbx VM $name first, so nothing changes the clones while they're checked"
-  sbx stop "$name" >/dev/null
-fi
+# quiesce_sandbox (host_safety.sh) stops the sandbox's own VM -- sandbox_git
+# reads a clone's config to switch its filters off, then runs git again, and
+# a VM rewriting the config in between would slip a filter command through,
+# to run on the host -- and dies if any other running VM can write the
+# folder. The stopped VM is removed in step 2 anyway, and make run restarts
+# it if the checks stop the teardown.
+quiesce_sandbox "$sandbox_dir"
 
 # ---- 1. check every repo before touching anything ----
 repo_dirs=()
@@ -213,7 +193,7 @@ if (( blocked )) && [[ -z "${FORCE:-}" ]]; then
   echo
   echo "${C_RED}${C_BOLD}Nothing was removed.${C_RESET} Push or discard that work first, or run:"
   echo "  make destroy N=$n FORCE=1"
-  [[ -z "$stop_own" ]] || echo "Its VM was stopped for the check; make run N=$n starts it again."
+  [[ -z "$QUIESCE_STOPPED" ]] || echo "Its VM was stopped for the check; make run N=$n starts it again."
   exit 1
 fi
 (( blocked )) && warn "FORCE=1 set -- removing anyway"
@@ -224,9 +204,9 @@ if ! have_sbx; then
   # number (create.sh skips numbers whose VM still exists, and warns), so
   # the warning points at make prune.
   warn "sbx isn't installed, so this sandbox's VM ($(sbx_name "$sandbox_dir")), if it has one, wasn't removed -- once sbx is back, make prune removes it"
-elif [[ -n "$name" ]] && sbx_exists "$name"; then
-  echo "removing sbx VM $name"
-  sbx rm --force "$name" >/dev/null
+elif [[ -n "$QUIESCE_NAME" ]] && sbx_exists "$QUIESCE_NAME"; then
+  echo "removing sbx VM $QUIESCE_NAME"
+  sbx rm --force "$QUIESCE_NAME" >/dev/null
 fi
 
 # ---- 3. the repos ----
@@ -275,13 +255,13 @@ fi
 # A symlink (or FIFO, socket or device) anywhere under the root isn't a
 # note, and archiving it would leave a link to wherever the agent pointed it
 # (~/.ssh, say) in .archive/ -- and a FIFO there would hang any later
-# `grep -r` over the archive. find -P lists every entry without following
-# any link, so a symlinked folder is one entry (the link), never its
-# contents. Remove the entry, never what it points at.
+# `grep -r` over the archive. Remove the entry, never what it points at
+# (special_entries_under: find -P, so a symlinked folder is one entry, the
+# link, never its contents).
 while IFS= read -r -d '' f; do
   rm -f -- "$f"
   echo "removed $(safe_text "${f#"$sandbox_dir"/}") (not a file or folder -- not archived; whatever it pointed at is untouched)"
-done < <(find -P "$sandbox_dir" -mindepth 1 ! -type f ! -type d -print0)
+done < <(special_entries_under "$sandbox_dir")
 
 # Anything else left at the root is notes written during the work
 # (PLAN-*.md, VERIFY-*.md, ... -- see the generated AGENTS.md), so archive it
