@@ -11,6 +11,11 @@ Planned work for sbx-capsule, most important first within each section.
 
 ## Next
 
+- [ ] **Shorten generated Agent documents and code comments/documentation**
+  - Why: Locally-hosted agents may have limited context allowances. Reducing 
+    prompt and file size is beneficial in protecting context and increasing throughput.
+  - Verbosity of generated Agents.md/documentation/comments is meaningfully reduced.
+
 - [ ] **Confirm `make run` and `make code` with sbx on macOS**
   - Why: there's been no Mac with sbx to try them on. The read-only
     `.vscode` mount inside a writable workspace was only checked with sbx
