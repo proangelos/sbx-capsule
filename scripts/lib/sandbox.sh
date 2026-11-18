@@ -401,10 +401,22 @@ read_push_as() {
 copy_out_of_sandbox() {
   local src="$1" dest="$2" full rel snap
   if [[ -f "$src" && ! -L "$src" ]]; then
-    # A single regular file: straight to <dest>. Readable, or refused: a
-    # hard link to an unreadable file is a copy you can't read.
+    # A single regular file: snapshot to a new inode, like the folder case,
+    # so a later in-place edit of the sandbox file can't change the copy.
+    # Readable, or refused: a copy of an unreadable file is a copy you can't
+    # read.
     [[ -r "$src" ]] || return 1
-    snapshot_sandbox_file "$src" "$dest" || return 1
+    local snap
+    snap="$(dirname "$dest")/.$BASHPID.copy-snap"
+    if ! snapshot_sandbox_file "$src" "$snap"; then
+      rm -f -- "$snap"
+      return 1
+    fi
+    if ! cp -- "$snap" "$dest"; then
+      rm -f -- "$snap"
+      return 1
+    fi
+    rm -f -- "$snap"
     return 0
   fi
   [[ -d "$src" && ! -L "$src" ]] || return 1

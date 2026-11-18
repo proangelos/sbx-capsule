@@ -443,3 +443,13 @@ test_copy_skips_an_unreadable_file_and_lists_it() {
   after="$(find "$TOOL/.copies/1" -mindepth 1 -maxdepth 1 -type d | wc -l)"
   assert_eq "the failed copy kept nothing new" "$after" "$before"
 }
+
+test_copy_of_a_single_file_is_a_snapshot() {
+  mk new
+  echo "v1" > "$TOOL/1/report.md"
+  mk copy N=1 FROM=report.md YES=1
+  assert_ok "make copy"
+  echo "v2" >> "$TOOL/1/report.md"
+  OUT="$(cat "$TOOL/.copies/1/"*/report.md)"
+  assert_eq "an in-place edit after the copy doesn't change it" "v1" "$OUT"
+}
