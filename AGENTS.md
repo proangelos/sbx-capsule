@@ -24,7 +24,7 @@ before changing behaviour.
 ## Repo map
 
 ```
-Makefile                 entry point: make init / doctor / new / run / code / stop / prune / add / fetch / push / destroy / list / help / test
+Makefile                 entry point: make init / doctor / new / run / code / stop / prune / add / fetch / push / export / copy / destroy / list / help / test
 .env.default             tracked tool defaults (users override in .env, never edit this)
 .env.example             annotated template for a user's .env
 .shellcheckrc            shellcheck settings for make test: follow sources from each script's directory, sourced files are bash
@@ -40,6 +40,7 @@ scripts/
 │   ├── fetch.sh         make fetch: fetch origin into a staging repo, hand new commits to the agent as a bundle
 │   ├── push.sh          make push: fetch a clone's branch out into a staging repo, push it from there; record it in .state/
 │   ├── export.sh        make export: fetch a clone's branch out into a staging repo, then fetch it into a local branch of the source checkout; record it in .state/
+│   ├── copy.sh          make copy: copy a file or folder out of a sandbox into the tool's gitignored .copies/, stopping the VM first and re-checking it stayed stopped
 │   ├── destroy.sh       make destroy: unsaved-work check, remove VM and clones, archive notes
 │   ├── doctor.sh        make doctor: read-only check of tools, sbx, .env and repos
 │   └── init.sh          make init: create .env from .env.example, then run doctor
@@ -197,6 +198,6 @@ Before calling a change done:
 - Commit messages: an imperative, sentence-case summary line without a type
   prefix (e.g. "Remove the sbx VM on destroy and keep repos with unsaved
   work"), then a body explaining why if it isn't obvious.
-- Never commit `.env`, `user-config/`, numbered sandbox folders or
-  `.archive/` (all are gitignored -- don't force-add them).
+- Never commit `.env`, `user-config/`, numbered sandbox folders, `.archive/`
+  or `.copies/` (all are gitignored -- don't force-add them).
 - Don't push or open PRs unless asked.

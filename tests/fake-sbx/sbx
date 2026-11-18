@@ -12,6 +12,8 @@
 #            down does.
 #   hang     if it exists, every command blocks.
 #   garbled  if it exists, `ls --json` answers with something not JSON.
+#   revive   if it exists, `stop` doesn't stop: the VMs stay running,
+#            as one started by a background job right after the stop would.
 #   agentfwd the value of ssh.agentForwardingEnabled (default false).
 #   settings/<key>  the value of any other setting (default empty).
 #   calls    every invocation is appended here, one per line.
@@ -127,7 +129,9 @@ EOF
       *) cat "$dir/settings/$3" 2>/dev/null || echo "" ;;
     esac ;;
   secret)   ;;
-  stop)     shift; for n in "$@"; do set_status "$n" stopped; done ;;
+  stop)
+    shift
+    for n in "$@"; do [[ -e "$dir/revive" ]] || set_status "$n" stopped; done ;;
   rm)       shift; for n in "$@"; do [[ "$n" == -* ]] || remove_vm "$n"; done ;;
   run|create)
     # sbx run --name <name> [flags] <agent> <workspace>... [-- args]: creates

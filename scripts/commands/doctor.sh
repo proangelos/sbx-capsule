@@ -446,13 +446,13 @@ if have_sbx; then
   (( orphans )) || ok "$sandbox_count sandbox(es), no leftover sbx VMs"
 fi
 
-# Staging folders (make add, make push, make fetch, make export, make code)
-# left by a run that was interrupted.
+# Staging folders (make add, make push, make fetch, make export, make copy,
+# make code) left by a run that was interrupted.
 shopt -s nullglob
 staging_left=("$SANDBOX_ROOT"/.staging.*)
 shopt -u nullglob
 if (( ${#staging_left[@]} )); then
-  note "${#staging_left[@]} leftover .staging.* folder(s) from an interrupted make add, push, fetch, export or code" \
+  note "${#staging_left[@]} leftover .staging.* folder(s) from an interrupted make add, push, fetch, export, copy or code" \
     "if no make command is running, remove them: rm -rf $SANDBOX_ROOT/.staging.*"
 fi
 

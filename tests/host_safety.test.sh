@@ -228,3 +228,33 @@ $TOOL/1/.vscode:ro
 --memory
 2gb"
 }
+
+# A VM that can write the tool's .copies/ is refused like any other
+# non-sandbox folder in the checkout: the copies are the host's.
+test_run_refuses_a_vm_writing_the_copies_folder() {
+  mk new
+  fake_vm hand running shell "$TOOL/.copies"
+  mk run N=1
+  assert_fails "make run"
+  assert_contains "says why" "not a sandbox folder"
+}
+
+# The walk re-asks sbx before it moves the copy into place: a VM that is
+# started (or restarted) while the copy ran means the copy isn't kept. The
+# fake sbx's revive marker keeps the VM running despite the stop.
+test_copy_keeps_nothing_when_the_vm_comes_back() {
+  mk new
+  echo "hello" > "$TOOL/1/hello.txt"
+  mk run N=1
+  assert_ok "make run"
+  touch "$FAKE_SBX_DIR/revive"
+  local before
+  before="$(tree_state)"
+  mk copy N=1 FROM=hello.txt YES=1
+  assert_fails "make copy with the VM back"
+  assert_contains "says why" "VM is running again"
+  assert_missing "no .copies entry" "$TOOL/.copies"
+  assert_eq "no .staging left" "$(find "$TOOL" -maxdepth 1 -name '.staging.*')" ""
+  assert_eq "tree unchanged" "$(tree_state)" "$before"
+  rm -f "$FAKE_SBX_DIR/revive"
+}

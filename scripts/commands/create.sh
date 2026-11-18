@@ -386,6 +386,7 @@ Run these from the tool's folder, \`$SANDBOX_ROOT\`:
 make run N=$next                  # start the agent ($AGENT_SPEC) in a Docker Sandbox VM on this folder; again to reattach
 make add N=$next REPO="<repo>[:<branch>] ..."   # clone more repos into this sandbox (see "Repos added after creation")
 make fetch N=$next [REPO="<repo>"]  # fetch origin's new commits; leaves .fetch-<repo>.bundle here for the agent to apply
+make copy N=$next FROM=<path>      # copy a file or folder out of this sandbox into the tool's .copies/ (stops the VM first)
 make stop N=$next                 # stop the VM, keeping its state; make run starts it again
 make destroy N=$next              # tear down (see "Tear down")
 \`\`\`

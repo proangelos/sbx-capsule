@@ -42,7 +42,7 @@ _is_within() {
 
 # check_vm_mounts  -- every sbx VM on the machine, not only this checkout's:
 # a VM that can write this checkout, or anything in it but a sandbox folder
-# itself (scripts/, .env, .state/, .git, a sandbox's .vscode), can change
+# itself (scripts/, .env, .state/, .copies/, .git, a sandbox's .vscode), can change
 # what every make command runs or trusts on the host; one that can write a
 # source checkout can plant git config and hooks that run when you, or this
 # tool, use git there. Read-only mounts can't change anything; sbx_vms
@@ -71,7 +71,7 @@ check_vm_mounts() {
       # Inside the checkout: only a sandbox folder itself is a VM's to write.
       rel="${ws#"$root"/}"
       is_sandbox_name "$rel" \
-        || PROBLEMS+=("sbx VM $name can write $(safe_text "$ws"), inside this tool's checkout but not a sandbox folder: it could change files every make command runs or trusts on your host (scripts/, .env, .state/, a sandbox's .vscode). Remove it: sbx rm $name")
+        || PROBLEMS+=("sbx VM $name can write $(safe_text "$ws"), inside this tool's checkout but not a sandbox folder: it could change files every make command runs or trusts on your host (scripts/, .env, .state/, .copies/, a sandbox's .vscode). Remove it: sbx rm $name")
     fi
     for r in "${!srcs[@]}"; do
       src="${srcs[$r]}"

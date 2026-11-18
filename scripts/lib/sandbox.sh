@@ -379,3 +379,74 @@ read_push_as() {
   [[ -f "$f" ]] || return 1
   IFS= read -r SANDBOX_PUSH_AS < "$f" || true
 }
+
+# copy_out_of_sandbox <src> <dest>  -- copy <src>, a regular file or a
+# folder inside a sandbox, into <dest> under a .staging.* folder the VM can't
+# see (new_staging_dir), and print every entry it skips, one per line,
+# safe_text'ed, so the caller can list them.
+#
+# The walk is find -P: a link is never followed -- a symlink is an entry in
+# its own right, and the contents of a symlinked folder are never listed.
+# Folders become folders (mkdir -p). A regular file is read through
+# snapshot_sandbox_file -- a hard link into a temp under <dest>, copied,
+# then the link unlinked -- so a file the VM changes mid-copy is read as one
+# file, not as two different halves. Everything else (symlinks, FIFOs,
+# sockets, devices), any .git path met mid-walk, and a snapshot the host
+# refuses (a file left root-owned by the VM) are skipped and listed, never
+# fatal: a copy of what's there is still useful, and the list says what
+# wasn't copied. Fails (returns 1) only when the copy itself couldn't be
+# made -- a single-file <src> whose snapshot is refused, or a mkdir/cp
+# failure -- and the caller turns that into "nothing kept" via the staging
+# trap.
+copy_out_of_sandbox() {
+  local src="$1" dest="$2" full rel snap
+  if [[ -f "$src" && ! -L "$src" ]]; then
+    # A single regular file: straight to <dest>. Readable, or refused: a
+    # hard link to an unreadable file is a copy you can't read.
+    [[ -r "$src" ]] || return 1
+    snapshot_sandbox_file "$src" "$dest" || return 1
+    return 0
+  fi
+  [[ -d "$src" && ! -L "$src" ]] || return 1
+  mkdir -p -- "$dest" || return 1
+  while IFS= read -r -d '' full; do
+    rel="${full#"$src"/}"
+    # .git: the folder itself and everything under it never leave. The
+    # folder is listed once; its contents aren't even named.
+    if [[ "$rel" == .git/* || "$rel" == */.git/* ]]; then
+      continue
+    fi
+    if [[ "$rel" == .git || "$rel" == */.git ]]; then
+      printf '%s\n' "$(safe_text "$rel")"
+      continue
+    fi
+    if [[ -L "$full" ]]; then
+      printf '%s\n' "$(safe_text "$rel")"
+    elif [[ -d "$full" ]]; then
+      mkdir -p -- "$dest/$rel" || return 1
+    elif [[ -f "$full" ]]; then
+      if [[ ! -r "$full" ]]; then
+        # The host can't read it (a file left root-owned by the VM, or
+        # otherwise): listed, never fatal.
+        printf '%s\n' "$(safe_text "$rel")"
+        continue
+      fi
+      snap="$dest/.$BASHPID.copy-snap"
+      if snapshot_sandbox_file "$full" "$snap"; then
+        if ! cp -- "$snap" "$dest/$rel"; then
+          rm -f -- "$snap"
+          return 1
+        fi
+        rm -f -- "$snap"
+      else
+        # The snapshot itself was refused: listed, never fatal.
+        printf '%s\n' "$(safe_text "$rel")"
+      fi
+    else
+      # A FIFO, socket, device, or something find won't name: listed, never
+      # read (reading a FIFO would hang).
+      printf '%s\n' "$(safe_text "$rel")"
+    fi
+  done < <(find -P "$src" -mindepth 1 -print0)
+  return 0
+}

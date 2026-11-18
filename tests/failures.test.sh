@@ -190,3 +190,76 @@ test_export_refuses_git_without_no_write_fetch_head() {
   assert_contains "says why" "doesn't understand 'git fetch --no-write-fetch-head'"
   assert_eq "tree unchanged" "$(tree_state)" "$before"
 }
+
+# make copy's FROM checks all fire before anything is stopped or changed:
+# a missing FROM, an absolute path, a '..', a path that isn't there, and
+# the clone's .git.
+test_copy_refuses_bad_from() {
+  mk new
+  local before
+  before="$(tree_state)"
+  mk copy N=1
+  assert_fails "no FROM"
+  assert_contains "says FROM is required" "FROM is required"
+  mk copy N=1 FROM=/etc/passwd
+  assert_fails "an absolute FROM"
+  assert_contains "relative only" "FROM must be a path inside the sandbox"
+  mk copy N=1 FROM=../1
+  assert_fails "a FROM with .."
+  assert_contains "no '..'" "FROM must be a path inside the sandbox"
+  mk copy N=1 FROM=docs/no-such-file
+  assert_fails "a FROM that isn't there"
+  assert_contains "names it" "FROM doesn't exist in the sandbox"
+  mk copy N=1 FROM=api/.git
+  assert_fails "a clone's .git as FROM"
+  assert_contains "says why" "FROM is a .git folder"
+  mk copy N=1 FROM=api/.git/objects
+  assert_fails "inside a clone's .git"
+  assert_contains "says why" "FROM is inside a .git folder"
+  assert_eq "tree unchanged" "$(tree_state)" "$before"
+}
+
+# Another running VM that can write the sandbox's folder stops a copy, as it
+# stops a destroy.
+test_copy_refuses_when_a_vm_can_write_the_sandbox() {
+  mk new
+  local before
+  before="$(tree_state)"
+  fake_vm other running shell "$TOOL/1"
+  mk copy N=1 FROM=README.md YES=1
+  assert_fails "make copy"
+  assert_contains "names the other VM" "can write its folder"
+  assert_contains "says how to fix it" "sbx stop"
+  assert_eq "tree unchanged" "$(tree_state)" "$before"
+}
+
+# .copies must be a real folder outside every sandbox folder: a symlink
+# pointing into a sandbox isn't.
+test_copy_refuses_a_symlinked_copies_folder() {
+  mk new
+  ln -s "$TOOL/1" "$TOOL/.copies"
+  local before
+  before="$(tree_state)"
+  mk copy N=1 FROM=README.md YES=1
+  assert_fails "make copy"
+  assert_contains "says it's a symlink" "is a symlink"
+  assert_eq "tree unchanged" "$(tree_state)" "$before"
+}
+
+# The size question comes before the VM is stopped; with a big FROM and no
+# terminal, it must say so and stop, not hang.
+test_copy_big_without_a_terminal_says_so_and_stops() {
+  mk new
+  local d i
+  # A terminal attached would make copy.sh ask in it; the test can't answer.
+  [[ -t 0 ]] && { : < /dev/tty; } 2>/dev/null && return 0
+  mkdir -p "$TOOL/1/big"
+  for i in {1..5001}; do : > "$TOOL/1/big/f$i"; done
+  local before
+  before="$(tree_state)"
+  mk copy N=1 FROM=big YES=1
+  assert_fails "make copy with no terminal to ask in"
+  assert_contains "shows the totals" "5001 files"
+  assert_contains "says why" "no terminal to confirm in -- run it in one, or add BIG=1"
+  assert_eq "tree unchanged" "$(tree_state)" "$before"
+}

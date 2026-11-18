@@ -27,6 +27,7 @@ if anything hasn't been pushed.
 - [Letting the agent push](#letting-the-agent-push)
 - [Pushing from the host](#pushing-from-the-host)
 - [Fetching from the host](#fetching-from-the-host)
+- [Copying files out of a sandbox](#copying-files-out-of-a-sandbox)
 - [Agent instructions: `AGENT_INSTRUCTIONS`](#agent-instructions-agent_instructions)
 - [Team notes: `SANDBOX_NOTES_FILE`](#team-notes-sandbox_notes_file)
 - [What's in a sandbox](#whats-in-a-sandbox)
@@ -208,6 +209,7 @@ make help
 | `make push` | Pushes each named clone's branch to its repo's `origin` from the host, without running git in the clone: fetches it out, shows the commits, asks, then pushes. To `PUSH_AS`, or `AS=<branch>` if the sandbox has none. Never force-pushes or pushes to a source branch. See [Pushing from the host](#pushing-from-the-host). |
 | `make export` | Takes each named clone's commits into a local branch in its source checkout, without pushing to origin and without running git in the clone: fetches the branch out, shows the commits, asks, then creates or fast-forwards the branch you name (`AS=<branch>`). Never force-fetches, never writes a repo's source branch, and refuses an `AS` that's checked out in a source checkout or one of its worktrees. A repo with no commits beyond its source branch is a note, not a question. See [Exporting to your source checkout](#exporting-to-your-source-checkout). |
 | `make fetch` | Fetches what's new on each clone's `origin` from the host, with your credentials, and leaves it in the sandbox as `.fetch-<repo>.bundle` for the agent to apply inside the VM. Never runs git in the clone, and the VM needs no network access. Every clone in the sandbox unless `REPO` names some. See [Fetching from the host](#fetching-from-the-host). |
+| `make copy` | Copies a file or folder out of a sandbox into the tool's gitignored `.copies/`, as a plain snapshot (commits move with `make export` or `make push`). `FROM` is relative to the sandbox's root: no `..`, no symlink, never a `.git`. Stops the sandbox's VM first (asking unless `YES=1`), refuses if another running VM can write the sandbox, never follows links, and skips -- listing -- symlinks, FIFOs, sockets, devices and the clones' `.git` folders; a big copy asks first unless `BIG=1`. If the VM is running again when the walk finishes, nothing is kept. See [Copying files out of a sandbox](#copying-files-out-of-a-sandbox). |
 | `make destroy` | Stops the VM, checks the clones, then removes the VM, the clones and the generated files, and archives any notes. Refuses if any repo has uncommitted changes, stashes, unpushed commits (a detached HEAD's included), a rebase or merge in progress, or can't be read by git, unless `FORCE=1`. |
 | `make list` | Lists your sandboxes with their repos and the state of each one's VM (running, stopped, or none yet), plus any VMs left over from sandboxes that are gone. Shows only VMs this checkout made, never other `sbx` VMs on the machine. |
 | `make test` | For working on the tool itself: checks every script parses, runs `shellcheck` if installed, then the test suite in scratch copies with a fake `sbx`. Never touches your `.env`, sandboxes or VMs. See [CONTRIBUTING.md](CONTRIBUTING.md). |
@@ -684,6 +686,43 @@ clone: it reads which commits the clone already has through `git
 ls-remote`, which runs `upload-pack` there. Tags aren't included, and
 branches deleted on origin stay in the clone. `make destroy` deletes the
 bundles.
+
+## Copying files out of a sandbox
+
+Files the agent wrote or edited live in the sandbox's folder, untrusted on
+your host (the VM can write everything in it, `.git` included). **Use
+`make copy`** to bring a file or folder out, as a plain snapshot -- not a
+clone, and not a commit: commits move with `make export` or `make push`, a
+copy moves data.
+
+```sh
+make copy N=3 FROM=notes/handoff.md     # one file
+make copy N=3 FROM=api/src              # a whole folder
+make copy N=3 FROM=api/src BIG=1 YES=1  # no questions (a terminal still sees the summary)
+```
+
+`FROM` is relative to the sandbox's root: no leading `/`, no `..`, and it
+must not cross a symlink or name a `.git` folder or a path inside one. The
+`.git` folders of the clones are skipped inside any copy, too.
+
+The copy lands in the tool's own, gitignored `.copies/` folder --
+`.copies/<sandbox folder>/<YYYYmmdd-HHMMSS>/` -- where no VM can write, and
+it survives `make destroy`.
+
+Before anything is copied, `make copy` stops the sandbox's VM (asking first
+when it's running, unless `YES=1`; the message tells you how to start the
+sandbox again with `make run N=<n>` or `make code N=<n>`), and refuses if
+any other running VM can write the sandbox. The copy is then built in a
+`.staging.*` folder the VM can't see: links are never followed, and symlinks,
+FIFOs, sockets and devices are skipped and listed, not copied. If the VM is
+running again by the time the walk finishes -- the agent started it back up
+-- the copy is thrown away and nothing is kept. A big copy (over 5,000 files
+or 500 MB) is asked about before the VM is stopped; `BIG=1` skips that
+question. The summary says where the copy landed, what was skipped, and the
+trust decision is yours: files in the sandbox are untrusted, so inspect them
+before running anything you copied. And a copy doesn't save the sandbox's
+work: uncommitted changes in the clones still block `make destroy` unless
+`FORCE=1`.
 
 ## Agent instructions: `AGENT_INSTRUCTIONS`
 

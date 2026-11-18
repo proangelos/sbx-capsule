@@ -28,6 +28,24 @@ how to migrate.
   `make push`'s record). Needs a git that accepts
   `git fetch --no-write-fetch-head` (probed for, not version-pinned);
   `make doctor` notes a git without it.
+- `make copy N=<n> FROM=<path> [BIG=1] [YES=1]`: copies a file or folder
+  out of a sandbox into the tool's gitignored
+  `.copies/<n>/<YYYYmmdd-HHMMSS>/`, without the VM ever seeing the
+  destination. `FROM` is
+  relative to the sandbox's root (no `..`, no symlink component, never a
+  `.git` or a path inside one). If the copy is big (over 5,000 files or
+  500 MB) it asks before stopping the VM; `BIG=1` skips that question,
+  `YES=1` skips only the "this stops the sandbox's VM" confirmation (a
+  running VM is stopped like `make destroy`; any other running VM that can
+  write the sandbox is refused first). The copy is built in a
+  `.staging.*` folder the VM can't see -- links are never followed, and
+  `.git` folders, symlinks, FIFOs, sockets and devices are skipped and
+  listed -- and it is only kept while the sandbox stays quiesced: if the
+  VM is running again by the time the walk finishes, nothing is kept. The
+  summary says where the copy landed, what was skipped, and that files in
+  the sandbox are untrusted (inspect before running anything) and that a
+  copy doesn't save the sandbox's work (uncommitted changes still block
+  `make destroy` without `FORCE=1`).
 - Agent profiles: `user-config/agents/<name>.env` names an agent (built-in
   or a kit reference such as `dhi.io/pi:latest`) with its `ARGS`, extra
   `sbx run` flags for creating its VM (`CREATE_FLAGS`, e.g. `--kit`) and the

@@ -12,7 +12,7 @@ AS :=
 # $(VAR) into the shell command as text, so a value holding a quote,
 # backtick or $( ) would run as shell code.
 # Each is defined (empty unless given), so scripts can rely on it being set.
-TARGET_VARS := N REPO WITH TITLE PUSH_AS EMPTY ARGS FRESH ALL YES AS FORCE TEST_FILTER
+TARGET_VARS := N REPO WITH TITLE PUSH_AS EMPTY ARGS FRESH ALL YES AS FORCE TEST_FILTER FROM BIG
 $(foreach v,$(TARGET_VARS),$(eval $(v) ?=))
 export $(TARGET_VARS)
 
@@ -24,7 +24,7 @@ export $(TARGET_VARS)
 CLI_AGENT := $(if $(filter command line,$(origin AGENT)),$(value AGENT))
 export CLI_AGENT
 
-.PHONY: help init doctor new list run code stop prune add fetch push export destroy test
+.PHONY: help init doctor new list run code stop prune add fetch push export copy destroy test
 .DEFAULT_GOAL := help
 
 help: ## Show this help
@@ -118,6 +118,11 @@ push: ## Push a sandbox clone's branch from the host, safely (make push N=<n> RE
 export: ## Export a sandbox clone's commits to a local branch in its source checkout (make export N=<n> REPO="repo ..." AS=branch [YES=1])
 	@test -n "$$N" -a -n "$$REPO" -a -n "$$AS" || { echo "usage: make export N=<sandbox number> REPO=\"<repo> ...\" AS=<branch> [YES=1]" >&2; exit 1; }
 	@"$(CMD)/export.sh" "$$N" "$$REPO"
+
+copy: ## Copy files out of a sandbox into the tool's .copies/ (make copy N=<n> FROM=<path> [BIG=1] [YES=1])
+	@test -n "$$N" || { echo "usage: make copy N=<sandbox number> FROM=<path in the sandbox> [BIG=1] [YES=1]" >&2; exit 1; }
+	@test -n "$$FROM" || { echo "FROM is required: make copy N=<sandbox number> FROM=<path in the sandbox>" >&2; exit 1; }
+	@"$(CMD)/copy.sh" "$$N" "$$FROM"
 
 # make destroy N=3
 # make destroy N=3 FORCE=1          even if a repo has unsaved work

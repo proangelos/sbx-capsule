@@ -254,3 +254,29 @@ test_old_git_is_warned_about() {
   mk doctor
   assert_contains "doctor notes it" "predates the upstream fix for CVE-2024-32465"
 }
+
+# make copy takes a file out of a sandbox into the git-ignored
+# .copies/<folder>/<timestamp>/, stops the sandbox's VM, and the copy
+# survives make destroy.
+test_copy_takes_a_file_out_and_survives_destroy() {
+  mk new
+  echo "hello copy" > "$TOOL/1/hello.txt"
+  local vm
+  vm="$(vm_name "$TOOL/1")"
+  fake_vm "$vm" running claude "$TOOL/1" "$TOOL/1/.vscode:ro"
+  mk copy N=1 FROM=hello.txt YES=1
+  assert_ok "make copy"
+  local c
+  c="$(find "$TOOL/.copies" -name hello.txt)"
+  [[ $(wc -l <<< "$c") -eq 1 ]] || _fail "exactly one copy, got: $c"
+  [[ "$c" =~ ^$TOOL/\.copies/1/[0-9]{8}-[0-9]{6}/hello\.txt$ ]] || _fail "the copy is in .copies/1/<YYYYmmdd-HHMMSS>/, got: $c"
+  assert_eq "and it has the file's content" "$(cat "$c")" "hello copy"
+  git -C "$TOOL" check-ignore -q "$c" || _fail ".copies/ is git-ignored"
+  assert_contains "says how to start it again (make run)" "make run N=1"
+  assert_contains "says how to open it (make code)" "make code N=1"
+  OUT="$(cat "$FAKE_SBX_DIR/vms")"
+  assert_contains "the VM is stopped" "$vm"$'\t'"stopped"
+  mk destroy N=1
+  assert_ok "make destroy"
+  assert_exists "the copy survives the destroy" "$c"
+}
