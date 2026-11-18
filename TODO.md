@@ -56,6 +56,20 @@ Planned work for sbx-capsule, most important first within each section.
 
 ## Later
 
+- [ ] **Warn and continue when a clone's branch points at a non-commit in `make export` (and `make push`)**
+  - Why: `fetch_out_of_clone` succeeds when a branch points at a non-commit
+    object (upload-pack serves the ref fine), so the unguarded
+    `rev-parse --verify 'refs/...^{commit}'` in `export.sh` (and the same
+    pre-existing pattern in `push.sh`) fails under `set -e` and aborts the
+    whole loop: every remaining repo is skipped, and the user sees git's raw
+    "expected commit type" error instead of the loop's per-repo
+    warn-and-continue. An agent can create such a ref with `git update-ref
+    refs/heads/<branch> <non-commit-sha>`.
+  - Done when: in both commands, a branch that doesn't dereference to a
+    commit is reported with the loop's per-repo warning and the loop
+    continues (nothing fetched, written or recorded for that repo), with a
+    test for each command.
+
 - [ ] **Warn on uncommitted work in `make export` (opt-in `CHECK=1`)**
   - Why: export moves commits only, and the agent doesn't commit by
     default, so an export that exports little can leave work behind in the
