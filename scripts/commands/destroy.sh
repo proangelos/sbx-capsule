@@ -169,7 +169,11 @@ for dest in "$sandbox_dir"/*/; do
     continue
   fi
   if ! is_clone "$dest"; then
-    warn "'$(safe_text "$repo")' isn't a git repo -- it will be left in place"
+    # workspace-docs is the tool's own notes folder (the default
+    # AGENT_INSTRUCTIONS entry tells every agent to put notes there);
+    # step 4 archives it like other root notes instead of leaving the
+    # whole sandbox in place.
+    [[ "$repo" == "workspace-docs" ]] || warn "'$(safe_text "$repo")' isn't a git repo -- it will be left in place"
     continue
   fi
   repo_dirs+=("$dest")
@@ -225,7 +229,10 @@ done
 # away from what they're about.
 remaining=()
 for dest in "$sandbox_dir"/*/; do
-  [[ -d "$dest" ]] && remaining+=("$(safe_text "$(basename "$dest")")")
+  [[ -d "$dest" ]] || continue
+  # workspace-docs is archived in step 4, like other notes.
+  [[ "$(basename "$dest")" == "workspace-docs" ]] && continue
+  remaining+=("$(safe_text "$(basename "$dest")")")
 done
 if (( ${#remaining[@]} )); then
   echo "note: $sandbox_dir still has folder(s) that weren't removed (${remaining[*]}) -- left in place, notes included"

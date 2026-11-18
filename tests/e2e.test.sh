@@ -149,6 +149,22 @@ test_destroy_leaves_only_the_archive() {
   assert_eq "only the note is archived" "$OUT" "notes.md"
 }
 
+test_destroy_archives_workspace_docs() {
+  mk new
+  mkdir -p "$TOOL/1/workspace-docs"
+  echo "plan" > "$TOOL/1/workspace-docs/PLAN-x.md"
+  local vm
+  vm="$(vm_name "$TOOL/1")"
+  fake_vm "$vm" running claude "$TOOL/1" "$TOOL/1/.vscode:ro"
+  mk destroy N=1
+  assert_ok "make destroy"
+  assert_missing "sandbox folder gone" "$TOOL/1"
+  assert_missing "state gone" "$TOOL/.state/1"
+  assert_exists "workspace-docs archived" "$TOOL/.archive/1/workspace-docs/PLAN-x.md"
+  OUT="$(cat "$FAKE_SBX_DIR/vms")"
+  assert_not_contains "its VM removed" "$vm"
+}
+
 test_list_shows_sandboxes_and_leftovers() {
   mk new
   local vm1 vm7
