@@ -116,6 +116,32 @@ test_export_creates_the_local_branch() {
   assert_ok "exported work counts as saved on destroy"
 }
 
+test_destroy_refuses_when_the_export_branch_is_gone() {
+  mk new PUSH_AS=feat/x
+  commit_in "$TOOL/1/api" "agent work"
+  mk export N=1 REPO=api AS=review/feat YES=1
+  assert_ok "make export"
+  git -C "$SRC/api" branch -D review/feat
+  mk destroy N=1
+  assert_fails "destroy refuses"
+  assert_contains "names the unreachable export" "no longer reachable in the source checkout"
+  assert_exists "the clone is still there" "$TOOL/1/api/.git"
+  mk destroy N=1 FORCE=1
+  assert_ok "FORCE=1 removes anyway"
+  assert_missing "the clone is gone" "$TOOL/1/api/.git"
+}
+
+test_destroy_allows_when_the_export_landed_on_another_branch() {
+  mk new PUSH_AS=feat/x
+  commit_in "$TOOL/1/api" "agent work"
+  mk export N=1 REPO=api AS=review/feat YES=1
+  assert_ok "make export"
+  git -C "$SRC/api" merge -q review/feat
+  git -C "$SRC/api" branch -D review/feat
+  mk destroy N=1
+  assert_ok "merged-then-deleted work counts as saved"
+}
+
 test_export_fast_forwards_and_reruns_cleanly() {
   mk new PUSH_AS=feat/x
   commit_in "$TOOL/1/api" "first"

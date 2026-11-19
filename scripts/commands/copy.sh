@@ -66,7 +66,7 @@ human_bytes() {
 file_stats() {
   local p="$1" c s
   c="$( { find -P "$p" -type f -print0 2> /dev/null || true; } | tr -cd '\0' | wc -c )"
-  s="$( { find -P "$p" -type f -exec wc -c {} + 2> /dev/null || true; } | awk 'END { print $1 }' )"
+  s="$( { find -P "$p" -type f -exec wc -c {} + 2> /dev/null || true; } | awk '$2 == "total" { next } { s += $1 } END { print s + 0 }' )"
   [[ "$c" =~ ^[0-9]+$ ]] || c=0
   [[ "$s" =~ ^[0-9]+$ ]] || s=0
   printf '%s %s' "$c" "$s"

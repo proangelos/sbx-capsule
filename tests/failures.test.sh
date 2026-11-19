@@ -263,3 +263,16 @@ test_copy_big_without_a_terminal_says_so_and_stops() {
   assert_contains "says why" "no terminal to confirm in -- run it in one, or add BIG=1"
   assert_eq "tree unchanged" "$(tree_state)" "$before"
 }
+
+test_copy_byte_total_sums_all_wc_runs() {
+  mk new
+  # A terminal attached would make copy.sh ask in it; the test can't answer.
+  [[ -t 0 ]] && { : < /dev/tty; } 2>/dev/null && return 0
+  local i name
+  name="$(printf 'a%.0s' {1..200})"   # long names force find into several wc runs
+  mkdir -p "$TOOL/1/many"
+  for i in {1..20000}; do printf x > "$TOOL/1/many/${name}$i"; done
+  mk copy N=1 FROM=many YES=1
+  assert_fails "the 5000-file gate trips, with no terminal to ask in"
+  assert_contains "the byte total is the sum over all files, not the last wc run" "20000 files, 19.5K in total"
+}

@@ -89,13 +89,27 @@ unsaved_work() {
   # Absorbed submodules (whose .git is a file) keep their branches and
   # stashes in the outer repo's .git, so only what's checked out is judged.
   # Commits make push sent from this clone count as saved too (PUSHED), as
-  # do commits make export put on a local branch (EXPORTED); a recorded
-  # commit the clone no longer has is left out, not an error.
-  local pushed=() s
+  # do commits make export put on a local branch (EXPORTED) -- but an
+  # exported commit is saved only while the source checkout still reaches
+  # it: the README's undo advice for an export is `git branch -D <AS>`,
+  # after which the clone is the only copy. A recorded commit the clone no
+  # longer has is left out, not an error.
+  local pushed=() s src gone=()
   if [[ -z "$label" ]]; then
-    for s in ${PUSHED[${d##*/}]:-} ${EXPORTED[${d##*/}]:-}; do
+    for s in ${PUSHED[${d##*/}]:-}; do
       sandbox_git "$d" cat-file -e "$s^{commit}" 2>/dev/null && pushed+=("$s")
     done
+    for s in ${EXPORTED[${d##*/}]:-}; do
+      sandbox_git "$d" cat-file -e "$s^{commit}" 2>/dev/null || continue
+      src="${REPOS[${d##*/}]:-}"
+      if [[ -n "$src" && -d "$src" ]] \
+        && [[ -n "$(git -C "$src" for-each-ref --contains "$s" 2>/dev/null)" ]]; then
+        pushed+=("$s")
+      else
+        gone+=("$s")
+      fi
+    done
+    (( ${#gone[@]} )) && echo "${p}${#gone[@]} exported commit(s) no longer reachable in the source checkout (branch deleted?) -- export or push them again, or FORCE=1"
   fi
   if ! count="$(sandbox_git "$d" rev-list --count "${revs[@]}" --not --remotes ${pushed[@]+"${pushed[@]}"} 2>"$GIT_ERR")"; then
     echo "${p}couldn't check it: $(git_error)"
