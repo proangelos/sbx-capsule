@@ -54,6 +54,12 @@ Planned work for sbx-capsule, most important first within each section.
   - Done when: the `code` target's help reads like
     `(make code N=<n> [AGENT=profile])`.
 
+- [ ] **Mention the `export` command in the generated AGENTS.md file**
+  - Why: `copy` was added, but not `export`.
+  - Done when: The generated AGENTS.md file has either:
+    - Both `copy` and `export` listed, with warnings for `export` listed as well.
+    - Neither command is listed.
+
 ## Later
 
 - [ ] **Warn and continue when a clone's branch points at a non-commit in `make export` (and `make push`)**
