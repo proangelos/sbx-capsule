@@ -250,7 +250,7 @@ test_copy_refuses_a_symlinked_copies_folder() {
 # terminal, it must say so and stop, not hang.
 test_copy_big_without_a_terminal_says_so_and_stops() {
   mk new
-  local d i
+  local i
   # A terminal attached would make copy.sh ask in it; the test can't answer.
   [[ -t 0 ]] && { : < /dev/tty; } 2>/dev/null && return 0
   mkdir -p "$TOOL/1/big"
