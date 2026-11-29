@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Tear down a numbered sandbox: remove its Docker Sandbox (sbx) VM, delete
-# each repo, remove the generated files, archive any notes, and remove the
-# sandbox dir. Matches by leading index regardless of an optional "-<title>"
-# suffix on the dir name (e.g. "3" finds both "3/" and "3-loginFix/").
+# each repo, remove the generated files, remove the symlinks and other
+# special files the agent left anywhere in the folder (what they point at is
+# untouched), archive any other notes, and remove the sandbox dir. Matches by
+# leading index regardless of an optional "-<title>" suffix on the dir name
+# (e.g. "3" finds both "3/" and "3-loginFix/").
 #
 # Usage: scripts/commands/destroy.sh <n>   (or: make destroy N=3)
 #   FORCE=1   remove even if some repo has unsaved work
@@ -36,6 +38,17 @@ if [[ -f "$state_dir/pushed" && ! -L "$state_dir/pushed" ]]; then
   while read -r r s; do
     [[ "$s" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] && PUSHED[$r]+=" $s"
   done < "$state_dir/pushed"
+fi
+
+# Commits make export put in a source checkout branch from this sandbox,
+# by repo: export.sh records them outside the sandbox (in .state/, which no
+# VM can write), since a clone doesn't know its commit now sits on a local
+# branch on the host.
+declare -A EXPORTED=()
+if [[ -f "$state_dir/exported" && ! -L "$state_dir/exported" ]]; then
+  while read -r r s _; do
+    [[ "$s" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] && EXPORTED[$r]+=" $s"
+  done < "$state_dir/exported"
 fi
 
 # unsaved_work <repo dir> [<label> <depth>]  -- prints a short reason per kind
@@ -75,13 +88,28 @@ unsaved_work() {
   # HEAD as well as every branch: a detached HEAD's commits are on no branch.
   # Absorbed submodules (whose .git is a file) keep their branches and
   # stashes in the outer repo's .git, so only what's checked out is judged.
-  # Commits make push sent from this clone count as saved too (PUSHED); a
-  # recorded commit the clone no longer has is left out, not an error.
-  local pushed=() s
+  # Commits make push sent from this clone count as saved too (PUSHED), as
+  # do commits make export put on a local branch (EXPORTED) -- but an
+  # exported commit is saved only while the source checkout still reaches
+  # it: the README's undo advice for an export is `git branch -D <AS>`,
+  # after which the clone is the only copy. A recorded commit the clone no
+  # longer has is left out, not an error.
+  local pushed=() s src gone=()
   if [[ -z "$label" ]]; then
     for s in ${PUSHED[${d##*/}]:-}; do
       sandbox_git "$d" cat-file -e "$s^{commit}" 2>/dev/null && pushed+=("$s")
     done
+    for s in ${EXPORTED[${d##*/}]:-}; do
+      sandbox_git "$d" cat-file -e "$s^{commit}" 2>/dev/null || continue
+      src="${REPOS[${d##*/}]:-}"
+      if [[ -n "$src" && -d "$src" ]] \
+        && [[ -n "$(git -C "$src" for-each-ref --contains "$s" 2>/dev/null)" ]]; then
+        pushed+=("$s")
+      else
+        gone+=("$s")
+      fi
+    done
+    (( ${#gone[@]} )) && echo "${p}${#gone[@]} exported commit(s) no longer reachable in the source checkout (branch deleted?) -- export or push them again, or FORCE=1"
   fi
   if ! count="$(sandbox_git "$d" rev-list --count "${revs[@]}" --not --remotes ${pushed[@]+"${pushed[@]}"} 2>"$GIT_ERR")"; then
     echo "${p}couldn't check it: $(git_error)"
@@ -131,33 +159,13 @@ git_error() {
 CHECK_DONE="-- unsaved_work done $RANDOM$RANDOM$RANDOM --"
 
 # ---- 0. nothing may change the clones while they're checked ----
-# sandbox_git reads a clone's config to switch its filters off, then runs
-# git again for the check itself. A VM rewriting the config in between
-# would slip a filter command through, to run on the host -- so the
-# sandbox's own VM is stopped first (it's removed in step 2 anyway, and
-# make run restarts it if the checks stop the teardown), and any other VM
-# that can write the folder makes this refuse.
-# The sandbox's own VM: sandbox_vm, so a VM merely named like it but not
-# mounting this folder counts as another VM.
-rc=0
-name="$(sandbox_vm "$sandbox_dir")" || rc=$?
-(( rc != 2 )) \
-  || die "couldn't ask sbx for sandbox $n's VM, so the clones can't be checked safely -- check sbx works (sbx diagnose), then try again. Nothing was removed."
-(( rc == 0 )) || name=""
-running="$(vms_running_on "$sandbox_dir")" \
-  || die "couldn't ask sbx which VMs are running on $sandbox_dir, so the clones can't be checked safely -- check sbx works (sbx diagnose), then try again. Nothing was removed."
-others=()
-stop_own=""
-while IFS= read -r vm; do
-  [[ -n "$vm" ]] || continue
-  if [[ -n "$name" && "$vm" == "$name" ]]; then stop_own=1; else others+=("$vm"); fi
-done <<< "$running"
-(( ${#others[@]} == 0 )) \
-  || die "running sbx VM(s) other than this sandbox's can write $sandbox_dir: ${others[*]} -- stop them (sbx stop <name>), then run make destroy again. Nothing was removed."
-if [[ -n "$stop_own" ]]; then
-  echo "stopping sbx VM $name first, so nothing changes the clones while they're checked"
-  sbx stop "$name" >/dev/null
-fi
+# quiesce_sandbox (host_safety.sh) stops the sandbox's own VM -- sandbox_git
+# reads a clone's config to switch its filters off, then runs git again, and
+# a VM rewriting the config in between would slip a filter command through,
+# to run on the host -- and dies if any other running VM can write the
+# folder. The stopped VM is removed in step 2 anyway, and make run restarts
+# it if the checks stop the teardown.
+quiesce_sandbox "$sandbox_dir"
 
 # ---- 1. check every repo before touching anything ----
 repo_dirs=()
@@ -175,7 +183,11 @@ for dest in "$sandbox_dir"/*/; do
     continue
   fi
   if ! is_clone "$dest"; then
-    warn "'$(safe_text "$repo")' isn't a git repo -- it will be left in place"
+    # workspace-docs is the tool's own notes folder (the default
+    # AGENT_INSTRUCTIONS entry tells every agent to put notes there);
+    # step 4 archives it like other root notes instead of leaving the
+    # whole sandbox in place.
+    [[ "$repo" == "workspace-docs" ]] || warn "'$(safe_text "$repo")' isn't a git repo -- it will be left in place"
     continue
   fi
   repo_dirs+=("$dest")
@@ -199,7 +211,7 @@ if (( blocked )) && [[ -z "${FORCE:-}" ]]; then
   echo
   echo "${C_RED}${C_BOLD}Nothing was removed.${C_RESET} Push or discard that work first, or run:"
   echo "  make destroy N=$n FORCE=1"
-  [[ -z "$stop_own" ]] || echo "Its VM was stopped for the check; make run N=$n starts it again."
+  [[ -z "$QUIESCE_STOPPED" ]] || echo "Its VM was stopped for the check; make run N=$n starts it again."
   exit 1
 fi
 (( blocked )) && warn "FORCE=1 set -- removing anyway"
@@ -210,9 +222,9 @@ if ! have_sbx; then
   # number (create.sh skips numbers whose VM still exists, and warns), so
   # the warning points at make prune.
   warn "sbx isn't installed, so this sandbox's VM ($(sbx_name "$sandbox_dir")), if it has one, wasn't removed -- once sbx is back, make prune removes it"
-elif [[ -n "$name" ]] && sbx_exists "$name"; then
-  echo "removing sbx VM $name"
-  sbx rm --force "$name" >/dev/null
+elif [[ -n "$QUIESCE_NAME" ]] && sbx_exists "$QUIESCE_NAME"; then
+  echo "removing sbx VM $QUIESCE_NAME"
+  sbx rm --force "$QUIESCE_NAME" >/dev/null
 fi
 
 # ---- 3. the repos ----
@@ -231,7 +243,10 @@ done
 # away from what they're about.
 remaining=()
 for dest in "$sandbox_dir"/*/; do
-  [[ -d "$dest" ]] && remaining+=("$(safe_text "$(basename "$dest")")")
+  [[ -d "$dest" ]] || continue
+  # workspace-docs is archived in step 4, like other notes.
+  [[ "$(basename "$dest")" == "workspace-docs" ]] && continue
+  remaining+=("$(safe_text "$(basename "$dest")")")
 done
 if (( ${#remaining[@]} )); then
   echo "note: $sandbox_dir still has folder(s) that weren't removed (${remaining[*]}) -- left in place, notes included"
@@ -258,17 +273,16 @@ if [[ -d "$sandbox_dir/.vscode" && ! -L "$sandbox_dir/.vscode" ]]; then
   rmdir "$sandbox_dir/.vscode" 2>/dev/null || true
 fi
 
-# A symlink at the root isn't a note, and archiving it would leave a link
-# to wherever the agent pointed it (~/.ssh, say) in .archive/: remove the
-# link, never its target.
-shopt -s dotglob nullglob
-for f in "$sandbox_dir"/*; do
-  if [[ -L "$f" ]]; then
-    rm -f -- "$f"
-    echo "removed symlink $(safe_text "${f##*/}") (not archived; what it pointed at is untouched)"
-  fi
-done
-shopt -u dotglob nullglob
+# A symlink (or FIFO, socket or device) anywhere under the root isn't a
+# note, and archiving it would leave a link to wherever the agent pointed it
+# (~/.ssh, say) in .archive/ -- and a FIFO there would hang any later
+# `grep -r` over the archive. Remove the entry, never what it points at
+# (special_entries_under: find -P, so a symlinked folder is one entry, the
+# link, never its contents).
+while IFS= read -r -d '' f; do
+  rm -f -- "$f"
+  echo "removed $(safe_text "${f#"$sandbox_dir"/}") (not a file or folder -- not archived; whatever it pointed at is untouched)"
+done < <(special_entries_under "$sandbox_dir")
 
 # Anything else left at the root is notes written during the work
 # (PLAN-*.md, VERIFY-*.md, ... -- see the generated AGENTS.md), so archive it
@@ -295,7 +309,7 @@ if (( ${#leftovers[@]} )); then
 fi
 
 if rmdir "$sandbox_dir" 2>/dev/null; then
-  rm -rf -- "$state_dir"   # make push's record, now that its commits are pushed or gone
+  rm -rf -- "$state_dir"   # make push's and make export's records, now that their commits are saved or gone
   rmdir "$SANDBOX_ROOT/.state" 2>/dev/null || true
   echo "${C_GREEN}sandbox $n destroyed${C_RESET}"
 else

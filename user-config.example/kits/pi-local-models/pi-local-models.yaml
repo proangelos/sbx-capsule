@@ -2,7 +2,8 @@
 #
 # Pi (local models): a MIXIN that points the Pi coding agent at an
 # OpenAI-compatible model server on the host, such as llama-swap, Ollama's
-# /v1 endpoint, LM Studio or vLLM. It's used on top of the published Pi
+# /v1 endpoint, LM Studio or vLLM, and installs the pi-subagents extension
+# (https://pi.dev/packages/pi-subagents). It's used on top of the published Pi
 # workload, dhi.io/pi:latest, through the example profile
 # user-config/agents/pi.env (README.md, "Kit-based agents and profiles").
 #
@@ -28,6 +29,27 @@
 #     overwrite: false this kit's was silently skipped. So settings.json is
 #     overwritten, repeating the image's own keys ($schema,
 #     defaultProjectTrust); recheck them when the image changes.
+#   - pi-subagents: `pi install npm:pi-subagents@<version>` downloads the
+#     package from the npm registry, so the INSTALL phase of the network
+#     policy allows registry.npmjs.org. That phase is open only while the
+#     install hook runs and is closed before the agent starts: the running
+#     agent gets no npm access from this kit. (Letting the agent run
+#     `pi install` itself later would need the host in `runtime.allow`; that
+#     is wider, and not done here.) The same allowance is the one thing this
+#     kit opens beyond your model server's port; to go without the extension,
+#     delete the `install` network block and the install hook below, and set
+#     the `packages` arg to '[]'.
+#   - The version is pinned, so the package can't change under you and Pi
+#     doesn't re-check the registry on every start. Bump it on purpose, and
+#     read the package's source first: Pi packages run code and can steer the
+#     agent. It appears twice in this file: the install hook and the
+#     `packages` arg default. Keep them in step.
+#   - `pi install` records the package in settings.json, but the start-time
+#     settings.json write above erases that record (seen with sbx and Pi
+#     1.5.2: package on disk, Pi not loading it). Hence `packages`, which
+#     writes the entry back into settings.json.
+#   - The researcher and evidence-auditor agents of the package also need
+#     pi-web-access and web access; this kit adds neither.
 #
 # A different port means changing it in three places: both allow entries and
 # baseUrl. Files are written only when a VM is created, so after editing this
@@ -41,8 +63,10 @@ kind: mixin
 displayName: Pi (local models)
 description: >-
   Points Pi at an OpenAI-compatible server on the host (port 8080 by default)
-  by allowing that one port and seeding Pi's models.json and settings.json.
-version: "0.1.1"
+  by allowing that one port and seeding Pi's models.json and settings.json, and
+  installs the pi-subagents extension (registry.npmjs.org is reachable only
+  while it installs).
+version: "0.2.0"
 
 # The dhi.io/pi workload declares `provides: ["pi"]`.
 requires: ["pi"]
@@ -63,9 +87,21 @@ args:
     default: REPLACE-WITH-A-MODEL-ID
     description: Model id Pi starts with
 
+  packages:
+    # Pi packages for settings.json "packages": a JSON array on one line.
+    # The settings.json below is rewritten on VM start, which erases what
+    # `pi install` recorded there, so every package installed by the hook
+    # below has to be listed here too. Keep the version in step with it.
+    default: '[{"source": "npm:pi-subagents@0.88.0"}]'
+    description: JSON array of Pi package entries kept in settings.json
+
 capabilities:
   - type: com.docker.sandbox/network-policy@1
     config:
+      # Open only while the install hook runs; closed before the agent starts.
+      install:
+        allow:
+          - registry.npmjs.org
       runtime:
         allow:
           - localhost:8080
@@ -73,6 +109,11 @@ capabilities:
 
   - type: com.docker.sandbox/lifecycle@1
     config:
+      install:
+        - command: "pi install npm:pi-subagents@0.88.0"
+          # The agent's user, so ~/.pi/agent is its own. Assumed to be 1000.
+          user: "1000"
+          description: Install the pi-subagents extension
       files:
         - path: /home/agent/.pi/agent/models.json
           content: |
@@ -96,7 +137,8 @@ capabilities:
               "$schema": "https://pi.dev/schemas/settings.schema.json",
               "defaultProjectTrust": "always",
               "defaultProvider": "local",
-              "defaultModel": "${{ kit.args.default_model }}"
+              "defaultModel": "${{ kit.args.default_model }}",
+              "packages": ${{ kit.args.packages }}
             }
           mode: "0644"
           overwrite: true

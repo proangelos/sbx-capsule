@@ -17,7 +17,7 @@
 # either file is read, so `AGENT_ARGS[codex]=...` in .env works without its
 # own `declare -A`.
 declare -A REPOS=() SOURCE_BRANCHES=() REPO_GROUP=() REPO_DESC=() AGENT_ARGS=()
-DEFAULT_REPOS=() AGENT_INSTRUCTIONS=()
+DEFAULT_REPOS=() AGENT_INSTRUCTIONS=() DEFAULT_AGENT_INSTRUCTIONS=()
 AGENT="" SBX_CREATE_FLAGS="" SBX_NAME_PREFIX="" AGENT_GIT_PUSH="" SANDBOX_NOTES_FILE=""
 VSCODE_CMD="" VSCODE_PROFILE="" VSCODE_USER_DIR=""
 
@@ -25,8 +25,13 @@ DEFAULTS_FILE="$TOOL_ROOT/.env.default"
 ENV_FILE="$TOOL_ROOT/.env"
 # shellcheck source=/dev/null
 [[ -f "$DEFAULTS_FILE" ]] && source "$DEFAULTS_FILE"
+# AGENT_INSTRUCTIONS are additive: .env's entries come after the defaults
+# instead of replacing them (everything else in .env overrides).
+DEFAULT_AGENT_INSTRUCTIONS=(${AGENT_INSTRUCTIONS[@]+"${AGENT_INSTRUCTIONS[@]}"})
+AGENT_INSTRUCTIONS=()
 # shellcheck source=/dev/null
 [[ -f "$ENV_FILE" ]] && source "$ENV_FILE"
+AGENT_INSTRUCTIONS=(${DEFAULT_AGENT_INSTRUCTIONS[@]+"${DEFAULT_AGENT_INSTRUCTIONS[@]}"} ${AGENT_INSTRUCTIONS[@]+"${AGENT_INSTRUCTIONS[@]}"})
 
 # Sandboxes are created at the top of the repo, next to .env, wherever it's
 # checked out. A checksum of its path is also part of every sbx VM name

@@ -62,7 +62,7 @@ vscode_dir_problems() {
 # vscode_dir_problems first, so it held only this tool's settings.json.
 ensure_vscode_dir() {
   local d="$1/.vscode" staging rc=0
-  staging="$(mktemp -d "$SANDBOX_ROOT/.staging.XXXXXX")" || return 1
+  staging="$(new_staging_dir "$SANDBOX_ROOT")" || return 1
   if [[ -e "$d" || -L "$d" ]]; then
     mv -- "$d" "$staging/old.vscode" || rc=1
   fi

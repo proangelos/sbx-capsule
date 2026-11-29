@@ -297,11 +297,15 @@ fetch_rule="- **Newer commits from origin:** ask the user to run
   \`git -C <repo> fetch ../.fetch-<repo>.bundle '+refs/remotes/origin/*:refs/remotes/origin/*'\`,
   then rebase or merge as agreed. Never ask the user to run git in a clone
   on the host: its config and hooks are yours, and would run as them."
+# make export is available whatever AGENT_GIT_PUSH is: it pushes nothing.
+export_rule="- **\`make export\` moves commits to a local branch on the host.** \`make export N=$next REPO=\"<repo>\" AS=<branch>\` takes the commits on your branch into a local branch in the source checkout, without pushing anywhere. Commits only: uncommitted files don't move -- commit them, or the user can \`make copy\` them."
 if [[ "$AGENT_GIT_PUSH" == yes ]]; then
   readme_push_note="The agent may push its own branch (\`AGENT_GIT_PUSH=yes\` in \`.env\`), if
 the git host is on the sbx network allow-list and credentials are set up
 (see the tool's README). You can push from the host too, with
-\`make push N=$next REPO=\"<repo>\"$push_as_arg\`."
+\`make push N=$next REPO=\"<repo>\"$push_as_arg\`. Or take the commits into a
+local branch in the source checkout, without pushing anywhere: \`make export
+N=$next REPO=\"<repo>\" AS=<branch>\` (commits only)."
   network_note="Pushing and fetching only work if the git host${hosts:+ ($hosts)} is on the allow-list and credentials are set up; if they fail, use \`make fetch\` (below) or ask the user, rather than working around it."
   if [[ -n "${PUSH_AS:-}" ]]; then
     push_how="a bare \`git push\` goes to \`origin/$PUSH_AS\`"
@@ -316,7 +320,9 @@ else
 with \`make push N=$next REPO=\"<repo>\"$push_as_arg\`, which never runs git in
 the clone. Review the work inside the VM (\`make code N=$next\`), not with git
 or an editor on the host: the agent wrote each clone's git config and hooks
-(see the tool's README, \"Reviewing and editing a sandbox\")."
+(see the tool's README, \"Reviewing and editing a sandbox\"). Or take the
+commits into a local branch in the source checkout, without pushing
+anywhere: \`make export N=$next REPO=\"<repo>\" AS=<branch>\` (commits only)."
   network_note="The git host${hosts:+ ($hosts)} may not be on it, so \`git fetch\`, \`pull\` and \`push\` may not work -- use \`make fetch\` (below) for newer commits, and you shouldn't push anyway."
   git_rule="- **Git: never push.** Work on the branch each clone is on (see
   README.md). Don't push, and don't change remotes or branch tracking --
@@ -380,6 +386,7 @@ Run these from the tool's folder, \`$SANDBOX_ROOT\`:
 make run N=$next                  # start the agent ($AGENT_SPEC) in a Docker Sandbox VM on this folder; again to reattach
 make add N=$next REPO="<repo>[:<branch>] ..."   # clone more repos into this sandbox (see "Repos added after creation")
 make fetch N=$next [REPO="<repo>"]  # fetch origin's new commits; leaves .fetch-<repo>.bundle here for the agent to apply
+make copy N=$next FROM=<path>      # copy a file or folder out of this sandbox into the tool's .copies/ (stops the VM first)
 make stop N=$next                 # stop the VM, keeping its state; make run starts it again
 make destroy N=$next              # tear down (see "Tear down")
 \`\`\`
@@ -492,6 +499,7 @@ to you here.
   restarts, rebuilds, and the like) without the user's explicit approval.
 $git_rule
 $fetch_rule
+$export_rule
 
 See \`README.md\` next to this file for the repo list, branches, and
 push-tracking (\`PUSH_AS\`) details.
@@ -530,7 +538,9 @@ $undefined_repo_note
 ## Notes and docs for this sandbox
 
 **Write notes about this work as \`.md\` files at the root of this sandbox**
-(\`$sandbox_dir\`), never inside a repo clone. That covers plans,
+(\`$sandbox_dir\`), never inside a repo clone. If the User instructions above
+name a folder for them (by default \`workspace-docs/\`), put them there
+instead of loose at the root. That covers plans,
 testing/verification steps, investigation notes, and handoff notes --
 anything *about* the work. Docs that are *part of the deliverable* (repo
 docs, ADRs, changelogs, READMEs the pull request should include) still belong in

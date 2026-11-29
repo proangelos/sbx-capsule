@@ -91,7 +91,7 @@ report_problems "can't push from sandbox $n:"
 local_branch="$target"
 [[ -n "$SANDBOX_PUSH_AS" ]] || local_branch=""   # set per repo below
 
-staging="$(mktemp -d "$SANDBOX_ROOT/.staging.XXXXXX")"
+staging="$(new_staging_dir "$SANDBOX_ROOT")"
 trap 'rm -rf -- "$staging"' EXIT
 state_dir="$(state_dir_of "$sandbox_dir")"
 
@@ -109,13 +109,11 @@ for repo in "${repos[@]}"; do
   rm -rf -- "$staging/push.git"
   init_staging_repo "$staging/push.git" "$src"
 
-  # The fetch: upload-pack in the clone; only the file transport allowed.
-  # upload-pack reads the clone's config, so the same pre-check and time
-  # limit as sandbox_git keep a hostile one from hanging this.
-  if ! sandbox_git_precheck "$clone" 2>"$staging/fetch.err" \
-     || ! run_with_timeout env GIT_PAGER=cat GIT_ALLOW_PROTOCOL=file \
-            git -C "$staging/push.git" -c transfer.fsckObjects=true \
-            fetch --quiet --no-tags "$clone" "+refs/heads/$branch:refs/sandbox/push" 2>"$staging/fetch.err"; then
+  # The fetch: fetch_out_of_clone (clone.sh) -- pre-check, the file
+  # transport only, a time limit, and fsck of what comes in, never running
+  # git with the clone as its repository.
+  if ! fetch_out_of_clone "$staging/push.git" "$clone" "$branch" \
+         "refs/sandbox/push" "$staging/fetch.err"; then
     warn "couldn't read $branch from $repo's clone: $(safe_text "$(head -1 "$staging/fetch.err")")"
     continue
   fi

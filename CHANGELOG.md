@@ -11,6 +11,41 @@ how to migrate.
 
 ### Added
 
+- `make export N=<n> REPO="<repo> ..." AS=<branch> [YES=1]`: takes a
+  clone's commits into a local branch in its source checkout, without
+  pushing to origin and without ever running git with the clone as its
+  repository (its config and hooks are the agent's). Reads the sandbox's
+  `PUSH_AS` branch (else `sandbox/<n>/<repo>`) out of the clone over a
+  staging fetch (`upload-pack`, the file transport only, fsck on), shows
+  the commits, asks, then creates or fast-forwards `AS` in the source
+  checkout with one `git fetch` (hooks off, no `FETCH_HEAD`, no force). `AS`
+  is required, and `sandbox/*` names, a repo's source branch, and a branch
+  checked out in a source checkout or one of its worktrees are refused. A
+  repo with no commits beyond its source branch gets a note, not a question
+  (it names `AGENT_INSTRUCTIONS` and `make copy`), and the summary always
+  ends with the reminder that uncommitted changes stay in the clone. `make
+  destroy` counts exported commits as saved (`.state/<n>/exported`, next to
+  `make push`'s record). Needs a git that accepts
+  `git fetch --no-write-fetch-head` (probed for, not version-pinned);
+  `make doctor` notes a git without it.
+- `make copy N=<n> FROM=<path> [BIG=1] [YES=1]`: copies a file or folder
+  out of a sandbox into the tool's gitignored
+  `.copies/<n>/<YYYYmmdd-HHMMSS>/`, without the VM ever seeing the
+  destination. `FROM` is
+  relative to the sandbox's root (no `..`, no symlink component, never a
+  `.git` or a path inside one). If the copy is big (over 5,000 files or
+  500 MB) it asks before stopping the VM; `BIG=1` skips that question,
+  `YES=1` skips only the "this stops the sandbox's VM" confirmation (a
+  running VM is stopped like `make destroy`; any other running VM that can
+  write the sandbox is refused first). The copy is built in a
+  `.staging.*` folder the VM can't see -- links are never followed, and
+  `.git` folders, symlinks, FIFOs, sockets and devices are skipped and
+  listed -- and it is only kept while the sandbox stays quiesced: if the
+  VM is running again by the time the walk finishes, nothing is kept. The
+  summary says where the copy landed, what was skipped, and that files in
+  the sandbox are untrusted (inspect before running anything) and that a
+  copy doesn't save the sandbox's work (uncommitted changes still block
+  `make destroy` without `FORCE=1`).
 - Agent profiles: `user-config/agents/<name>.env` names an agent (built-in
   or a kit reference such as `dhi.io/pi:latest`) with its `ARGS`, extra
   `sbx run` flags for creating its VM (`CREATE_FLAGS`, e.g. `--kit`) and the
@@ -26,9 +61,17 @@ how to migrate.
   sandbox's own agent, and `make run` notes when a profile changed since
   its VM was made.
 - `user-config/` (gitignored): your own profiles, local kits and kit args
-  files for this checkout, outside every VM. `make init` creates it from the
-  tracked `user-config.example/`, which sets up Pi on a model server on your
-  machine (a kit mixin for `dhi.io/pi:latest`, checked by hand with sbx).
+  files for this checkout, outside every VM. The tracked `user-config.example/`
+  is its template (copy it with `cp -R user-config.example user-config`;
+  `make init` does not): it sets up Pi on a model server on your machine (a
+  kit mixin for `dhi.io/pi:latest`, checked by hand with sbx). The same kit
+  installs the pi-subagents extension at VM creation, which is why it allows
+  `registry.npmjs.org` -- in the network policy's install phase only, closed
+  before the agent starts. The merged kit hasn't been rechecked on a fresh VM.
+- A default `AGENT_INSTRUCTIONS` entry (in `.env.default`) asking agents to
+  keep notes, plans and verification docs in `workspace-docs/` at the sandbox
+  root; `/workspace-docs/` is gitignored. `.env`'s `AGENT_INSTRUCTIONS` are
+  added after the default ones, not instead of them.
 
 - `AGENT_INSTRUCTIONS` in `.env`: a list of plain-text instructions written
   into every new sandbox's `AGENTS.md` under "User instructions", ahead of

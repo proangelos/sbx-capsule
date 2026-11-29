@@ -28,6 +28,7 @@ EOF
   assert_ok "make new"
   OUT="$(cat "$TOOL/1/AGENTS.md")"
   assert_contains "the section" "## User instructions"
+  assert_contains "the default is kept, not replaced" "workspace-docs/"
   assert_contains "the first entry" "- Don't commit until I say so."
   # shellcheck disable=SC2016  # the literal text is the point
   assert_contains "text kept literally" '- Keep `$HOME` and $(date) as written'
@@ -44,7 +45,8 @@ test_agents_md_without_user_instructions() {
   mk new
   assert_ok "make new"
   OUT="$(cat "$TOOL/1/AGENTS.md")"
-  assert_not_contains "no empty section" "User instructions"
+  assert_contains "the default instruction" "workspace-docs/"
+  assert_contains "the section" "## User instructions"
   assert_not_contains "no commit rule from the tool" "Git: commit"
   assert_contains "the push rule" "Git: you may push your branch."
 }
@@ -91,6 +93,71 @@ test_push_sends_the_branch() {
   assert_ok "pushed work counts as saved on destroy"
 }
 
+# ---------- make export ----------
+
+test_export_creates_the_local_branch() {
+  mk new PUSH_AS=feat/x
+  commit_in "$TOOL/1/api" "agent work"
+  local refs_before fh_before
+  refs_before="$(git -C "$SRC/api" for-each-ref refs/remotes)"
+  fh_before="$(cat "$SRC/api/.git/FETCH_HEAD" 2>/dev/null)"
+  mk export N=1 REPO=api AS=review/feat YES=1
+  assert_ok "make export"
+  assert_eq "the source checkout has the agent's commit" \
+    "$(git -C "$SRC/api" rev-parse refs/heads/review/feat)" "$(git -C "$TOOL/1/api" rev-parse HEAD)"
+  assert_eq "the clone is untouched" \
+    "$(git -C "$TOOL/1/api" symbolic-ref --short HEAD)" "feat/x"
+  assert_eq "origin/* unchanged" \
+    "$(git -C "$SRC/api" for-each-ref refs/remotes)" "$refs_before"
+  assert_eq "FETCH_HEAD unchanged" \
+    "$(cat "$SRC/api/.git/FETCH_HEAD" 2>/dev/null)" "$fh_before"
+  assert_exists "the export is recorded outside the sandbox" "$TOOL/.state/1/exported"
+  mk destroy N=1
+  assert_ok "exported work counts as saved on destroy"
+}
+
+test_destroy_refuses_when_the_export_branch_is_gone() {
+  mk new PUSH_AS=feat/x
+  commit_in "$TOOL/1/api" "agent work"
+  mk export N=1 REPO=api AS=review/feat YES=1
+  assert_ok "make export"
+  git -C "$SRC/api" branch -D review/feat
+  mk destroy N=1
+  assert_fails "destroy refuses"
+  assert_contains "names the unreachable export" "no longer reachable in the source checkout"
+  assert_exists "the clone is still there" "$TOOL/1/api/.git"
+  mk destroy N=1 FORCE=1
+  assert_ok "FORCE=1 removes anyway"
+  assert_missing "the clone is gone" "$TOOL/1/api/.git"
+}
+
+test_destroy_allows_when_the_export_landed_on_another_branch() {
+  mk new PUSH_AS=feat/x
+  commit_in "$TOOL/1/api" "agent work"
+  mk export N=1 REPO=api AS=review/feat YES=1
+  assert_ok "make export"
+  git -C "$SRC/api" merge -q review/feat
+  git -C "$SRC/api" branch -D review/feat
+  mk destroy N=1
+  assert_ok "merged-then-deleted work counts as saved"
+}
+
+test_export_fast_forwards_and_reruns_cleanly() {
+  mk new PUSH_AS=feat/x
+  commit_in "$TOOL/1/api" "first"
+  mk export N=1 REPO=api AS=review/feat YES=1
+  assert_ok "first export"
+  commit_in "$TOOL/1/api" "second"
+  mk export N=1 REPO=api AS=review/feat YES=1
+  assert_ok "second export"
+  assert_contains "fast-forwards" "fast-forwards review/feat"
+  assert_eq "the new tip" \
+    "$(git -C "$SRC/api" rev-parse refs/heads/review/feat)" "$(git -C "$TOOL/1/api" rev-parse HEAD)"
+  mk export N=1 REPO=api AS=review/feat YES=1
+  assert_ok "an export with nothing new"
+  assert_contains "already exported" "already exported"
+}
+
 test_destroy_leaves_only_the_archive() {
   mk new
   echo "my notes" > "$TOOL/1/notes.md"
@@ -106,6 +173,22 @@ test_destroy_leaves_only_the_archive() {
   assert_not_contains "its VM removed" "$vm"
   OUT="$(ls -A "$TOOL/.archive/1")"
   assert_eq "only the note is archived" "$OUT" "notes.md"
+}
+
+test_destroy_archives_workspace_docs() {
+  mk new
+  mkdir -p "$TOOL/1/workspace-docs"
+  echo "plan" > "$TOOL/1/workspace-docs/PLAN-x.md"
+  local vm
+  vm="$(vm_name "$TOOL/1")"
+  fake_vm "$vm" running claude "$TOOL/1" "$TOOL/1/.vscode:ro"
+  mk destroy N=1
+  assert_ok "make destroy"
+  assert_missing "sandbox folder gone" "$TOOL/1"
+  assert_missing "state gone" "$TOOL/.state/1"
+  assert_exists "workspace-docs archived" "$TOOL/.archive/1/workspace-docs/PLAN-x.md"
+  OUT="$(cat "$FAKE_SBX_DIR/vms")"
+  assert_not_contains "its VM removed" "$vm"
 }
 
 test_list_shows_sandboxes_and_leftovers() {
@@ -164,6 +247,7 @@ test_new_skips_a_number_with_a_leftover_vm() {
 
 test_doctor_checks_pass() {
   mk new
+  # Two of their own, plus the default from .env.default.
   echo 'AGENT_INSTRUCTIONS=("one" "two")' >> "$TOOL/.env"
   mk doctor
   # The scratch copy can fail checks that depend on where it lives (under
@@ -172,7 +256,7 @@ test_doctor_checks_pass() {
   assert_contains "host safety" "no sbx VM can write this checkout"
   assert_contains "clones" "1 clone(s): nothing in their git config or hooks"
   assert_not_contains "nothing about sbx failing" "couldn't ask sbx"
-  assert_contains "the instructions" "agent instructions: 2"
+  assert_contains "the instructions" "agent instructions: 3"
 }
 
 test_doctor_flags_a_config_others_can_write() {
@@ -211,4 +295,30 @@ test_old_git_is_warned_about() {
   assert_contains "warns" "git 2.29.2 is from a release series with no upstream fix for CVE-2022-23521 and CVE-2024-32465"
   mk doctor
   assert_contains "doctor notes it" "predates the upstream fix for CVE-2024-32465"
+}
+
+# make copy takes a file out of a sandbox into the git-ignored
+# .copies/<folder>/<timestamp>/, stops the sandbox's VM, and the copy
+# survives make destroy.
+test_copy_takes_a_file_out_and_survives_destroy() {
+  mk new
+  echo "hello copy" > "$TOOL/1/hello.txt"
+  local vm
+  vm="$(vm_name "$TOOL/1")"
+  fake_vm "$vm" running claude "$TOOL/1" "$TOOL/1/.vscode:ro"
+  mk copy N=1 FROM=hello.txt YES=1
+  assert_ok "make copy"
+  local c
+  c="$(find "$TOOL/.copies" -name hello.txt)"
+  [[ $(wc -l <<< "$c") -eq 1 ]] || _fail "exactly one copy, got: $c"
+  [[ "$c" =~ ^$TOOL/\.copies/1/[0-9]{8}-[0-9]{6}/hello\.txt$ ]] || _fail "the copy is in .copies/1/<YYYYmmdd-HHMMSS>/, got: $c"
+  assert_eq "and it has the file's content" "$(cat "$c")" "hello copy"
+  git -C "$TOOL" check-ignore -q "$c" || _fail ".copies/ is git-ignored"
+  assert_contains "says how to start it again (make run)" "make run N=1"
+  assert_contains "says how to open it (make code)" "make code N=1"
+  OUT="$(cat "$FAKE_SBX_DIR/vms")"
+  assert_contains "the VM is stopped" "$vm"$'\t'"stopped"
+  mk destroy N=1
+  assert_ok "make destroy"
+  assert_exists "the copy survives the destroy" "$c"
 }

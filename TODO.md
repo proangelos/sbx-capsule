@@ -11,6 +11,11 @@ Planned work for sbx-capsule, most important first within each section.
 
 ## Next
 
+- [ ] **Shorten generated Agent documents and code comments/documentation**
+  - Why: Locally-hosted agents may have limited context allowances. Reducing 
+    prompt and file size is beneficial in protecting context and increasing throughput.
+  - Verbosity of generated Agents.md/documentation/comments is meaningfully reduced.
+
 - [ ] **Confirm `make run` and `make code` with sbx on macOS**
   - Why: there's been no Mac with sbx to try them on. The read-only
     `.vscode` mount inside a writable workspace was only checked with sbx
@@ -50,6 +55,32 @@ Planned work for sbx-capsule, most important first within each section.
     `(make code N=<n> [AGENT=profile])`.
 
 ## Later
+
+- [ ] **Warn and continue when a clone's branch points at a non-commit in `make export` (and `make push`)**
+  - Why: `fetch_out_of_clone` succeeds when a branch points at a non-commit
+    object (upload-pack serves the ref fine), so the unguarded
+    `rev-parse --verify 'refs/...^{commit}'` in `export.sh` (and the same
+    pre-existing pattern in `push.sh`) fails under `set -e` and aborts the
+    whole loop: every remaining repo is skipped, and the user sees git's raw
+    "expected commit type" error instead of the loop's per-repo
+    warn-and-continue. An agent can create such a ref with `git update-ref
+    refs/heads/<branch> <non-commit-sha>`.
+  - Done when: in both commands, a branch that doesn't dereference to a
+    commit is reported with the loop's per-repo warning and the loop
+    continues (nothing fetched, written or recorded for that repo), with a
+    test for each command.
+
+- [ ] **Warn on uncommitted work in `make export` (opt-in `CHECK=1`)**
+  - Why: export moves commits only, and the agent doesn't commit by
+    default, so an export that exports little can leave work behind in the
+    clone. The "nothing to export" note and the summary reminder cover the
+    common case; knowing for sure that a clone has uncommitted changes
+    needs `git status` through `sandbox_git`, which needs the VM stopped
+    (as in `make destroy`).
+  - Done when: `make export N=<n> CHECK=1` stops the VM, checks each
+    named clone with `sandbox_git` (hooks off, `core.fsmonitor` off),
+    reports uncommitted changes per clone before the confirmation, and a
+    test covers both a clean and a dirty clone.
 
 ## Research
 

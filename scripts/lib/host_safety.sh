@@ -1,3 +1,4 @@
+# shellcheck disable=SC2034  # globals set here are read by the files that source this one
 # Host safety checks: ways an sbx VM could reach past its own sandbox
 # folder into the host. Shared by `make run`, which refuses to start a VM
 # while any of them fails, and `make doctor`. Each appends to PROBLEMS
@@ -15,7 +16,9 @@
 #                           there used it (make doctor only; prints, doesn't
 #                           touch PROBLEMS)
 #   vms_running_on          VMs that could change a folder right now
-#                           (make destroy stops the sandbox's own first)
+#                           (quiesce_sandbox uses this)
+#   quiesce_sandbox         stop the sandbox's own VM, refuse if any other
+#                           running VM can write its folder (make destroy)
 #
 # docs/DESIGN.md, "The sandbox folder is untrusted on the host", has the
 # reasoning; README.md, "Reviewing and editing a sandbox", what to do.
@@ -40,7 +43,7 @@ _is_within() {
 
 # check_vm_mounts  -- every sbx VM on the machine, not only this checkout's:
 # a VM that can write this checkout, or anything in it but a sandbox folder
-# itself (scripts/, .env, .state/, .git, a sandbox's .vscode), can change
+# itself (scripts/, .env, .state/, .copies/, .git, a sandbox's .vscode), can change
 # what every make command runs or trusts on the host; one that can write a
 # source checkout can plant git config and hooks that run when you, or this
 # tool, use git there. Read-only mounts can't change anything; sbx_vms
@@ -69,7 +72,7 @@ check_vm_mounts() {
       # Inside the checkout: only a sandbox folder itself is a VM's to write.
       rel="${ws#"$root"/}"
       is_sandbox_name "$rel" \
-        || PROBLEMS+=("sbx VM $name can write $(safe_text "$ws"), inside this tool's checkout but not a sandbox folder: it could change files every make command runs or trusts on your host (scripts/, .env, .state/, a sandbox's .vscode). Remove it: sbx rm $name")
+        || PROBLEMS+=("sbx VM $name can write $(safe_text "$ws"), inside this tool's checkout but not a sandbox folder: it could change files every make command runs or trusts on your host (scripts/, .env, .state/, .copies/, a sandbox's .vscode). Remove it: sbx rm $name")
     fi
     for r in "${!srcs[@]}"; do
       src="${srcs[$r]}"
@@ -224,6 +227,46 @@ vms_running_on() {
     seen+="$name"$'\n'
     printf '%s\n' "$name"
   done <<< "$out"
+}
+
+# quiesce_sandbox <sandbox_dir>  -- stop the sandbox's own sbx VM, so
+# nothing changes its folder while the caller reads it, and die if some
+# other running VM can write the folder, or sbx can't be asked. It only
+# stops the VM; a stopped VM can be started again (from another terminal,
+# say), so a caller whose read takes a while re-checks vms_running_on after
+# the stop, before and after the read.
+#
+# Why stop at all: sandbox_git reads a clone's config to switch its filters
+# off, then runs git again, and a VM rewriting the config in between would
+# slip a filter command through, to run on the host (scripts/lib/sandbox.sh).
+# The sandbox's own VM: sandbox_vm, so a VM merely named like it but not
+# mounting this folder counts as another VM.
+#
+# Sets QUIESCE_NAME, the sandbox's VM (empty when it has none), and
+# QUIESCE_STOPPED, that name when this stopped it (empty otherwise), so the
+# caller can name it in its output (destroy removes it, and says how to
+# restart it if the checks stop the teardown).
+quiesce_sandbox() {
+  local dir="$1" name rc=0 vm others=() stop_own="" running
+  name="$(sandbox_vm "$dir")" || rc=$?
+  (( rc != 2 )) \
+    || die "couldn't ask sbx for this sandbox's VM, so its folder can't be read or checked safely -- check sbx works (sbx diagnose), then try again."
+  (( rc == 0 )) || name=""
+  running="$(vms_running_on "$dir")" \
+    || die "couldn't ask sbx which VMs are running on this sandbox's folder, so it can't be read or checked safely -- check sbx works (sbx diagnose), then try again."
+  QUIESCE_NAME="$name"
+  QUIESCE_STOPPED=""
+  while IFS= read -r vm; do
+    [[ -n "$vm" ]] || continue
+    if [[ -n "$name" && "$vm" == "$name" ]]; then stop_own=1; else others+=("$vm"); fi
+  done <<< "$running"
+  (( ${#others[@]} == 0 )) \
+    || die "running sbx VM(s) other than this sandbox's can write its folder: ${others[*]} -- stop them (sbx stop <name>), then try again."
+  if [[ -n "$stop_own" ]]; then
+    echo "stopping sbx VM $name first, so nothing changes its folder while it's read"
+    sbx stop "$name" >/dev/null
+    QUIESCE_STOPPED="$name"
+  fi
 }
 
 # check_host_exposure  -- the four check_* above: what `make run` and

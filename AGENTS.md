@@ -24,7 +24,7 @@ before changing behaviour.
 ## Repo map
 
 ```
-Makefile                 entry point: make init / doctor / new / run / code / stop / prune / add / fetch / push / destroy / list / help / test
+Makefile                 entry point: make init / doctor / new / run / code / stop / prune / add / fetch / push / export / copy / destroy / list / help / test
 .env.default             tracked tool defaults (users override in .env, never edit this)
 .env.example             annotated template for a user's .env
 .shellcheckrc            shellcheck settings for make test: follow sources from each script's directory, sourced files are bash
@@ -39,9 +39,11 @@ scripts/
 │   ├── list.sh          make list: sandboxes, their repos and VM state, plus leftover VMs
 │   ├── fetch.sh         make fetch: fetch origin into a staging repo, hand new commits to the agent as a bundle
 │   ├── push.sh          make push: fetch a clone's branch out into a staging repo, push it from there; record it in .state/
+│   ├── export.sh        make export: fetch a clone's branch out into a staging repo, then fetch it into a local branch of the source checkout; record it in .state/
+│   ├── copy.sh          make copy: copy a file or folder out of a sandbox into the tool's gitignored .copies/, stopping the VM first and re-checking it stayed stopped
 │   ├── destroy.sh       make destroy: unsaved-work check, remove VM and clones, archive notes
 │   ├── doctor.sh        make doctor: read-only check of tools, sbx, .env and repos
-│   └── init.sh          make init: create .env from .env.example and user-config/ from user-config.example/, then run doctor
+│   └── init.sh          make init: create .env from .env.example, then run doctor
 └── lib/                 sourced helpers, never executed
     ├── all.sh           the one file commands source; sets TOOL_ROOT, loads the rest in order
     ├── config.sh        declares config vars, sources .env.default then .env; SANDBOX_ROOT
@@ -55,7 +57,7 @@ scripts/
     ├── clone.sh         clone_repo, resumed_banner, init_staging_repo
     ├── host_safety.sh   check_host_exposure: VM mounts, source checkout paths, SSH agent forwarding, skills store mode (make run refuses on these); audit_clone; vms_running_on
     └── vscode.sh        make code: the sandbox's read-only .vscode settings, VS Code and *.sbx SSH checks, finding VS Code
-user-config.example/     tracked template for a user's gitignored user-config/ (agent profiles, local kits, kit args files); make init copies it
+user-config.example/     tracked template for a user's gitignored user-config/ (agent profiles, local kits, kit args files); copied by hand (cp -R), not by make init
 docs/                    DESIGN.md (rationale), DOCKER_SANDBOXES.md (sbx setup and behaviour)
 tests/                   make test: run.sh (runner), lib.sh (scratch copies, assertions), *.test.sh, fake-sbx/sbx
 ```
@@ -96,8 +98,13 @@ doing a task. Keep repo/branch detail in the sandbox `README.md` and have its
   building outside and moving in (`move_into_sandbox`). Print names from it
   through `safe_text`. docs/DESIGN.md, "The sandbox folder is untrusted on
   the host", has the reasoning.
-- **Source checkouts are read-only to the tool.** Clone from them, fetch
-  from them; never create branches, write config or run hooks in them.
+- **Source checkouts are read-only to the tool, with one exception.**
+  Clone from them, fetch from them; never create branches, write config or
+  run hooks in them. The single write the tool makes into a source checkout
+  is `make export`'s fetch, which creates or fast-forwards the user-named
+  branch with hooks, `FETCH_HEAD` and auto-gc switched off; it never
+  force-fetches, never writes a repo's source branch, and leaves the
+  working tree alone.
 - **`GENERATED_FILES` (`sandbox.sh`) is a contract with `destroy.sh`.** Every
   file `create.sh` writes at a sandbox root must be listed there, or it
   gets archived as a "note" on teardown (make fetch's bundles match
@@ -191,6 +198,6 @@ Before calling a change done:
 - Commit messages: an imperative, sentence-case summary line without a type
   prefix (e.g. "Remove the sbx VM on destroy and keep repos with unsaved
   work"), then a body explaining why if it isn't obvious.
-- Never commit `.env`, `user-config/`, numbered sandbox folders or
-  `.archive/` (all are gitignored -- don't force-add them).
+- Never commit `.env`, `user-config/`, numbered sandbox folders, `.archive/`
+  or `.copies/` (all are gitignored -- don't force-add them).
 - Don't push or open PRs unless asked.

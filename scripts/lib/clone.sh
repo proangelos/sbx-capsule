@@ -133,3 +133,22 @@ init_staging_repo() {
              || (cd "$src" && cd "$(git rev-parse --git-common-dir)" && pwd))/objects"
   printf '%s\n' "$objects" > "$path/objects/info/alternates"
 }
+
+# fetch_out_of_clone <staging repo> <clone> <branch> <dest ref> <errfile>  --
+# fetches <branch> out of a sandbox clone into a bare staging repo, without
+# ever running git with the clone as its repository: the clone's config and
+# hooks are the agent's (see docs/DESIGN.md, "Pushing from the host: fetch
+# out, never run git in the clone"). `git fetch` runs only upload-pack in
+# the clone, which Git keeps safe even for untrusted repos (no hooks, no
+# command-running config); the file transport is the only one allowed;
+# the pre-check and timeout are the same ones sandbox_git applies, so a
+# hostile config can at most stall the fetch, not run anything;
+# transfer.fsckObjects=true checks every object that comes in. On failure
+# a message goes to <errfile> and the function returns nonzero.
+fetch_out_of_clone() {
+  local staging="$1" clone="$2" branch="$3" ref="$4" errfile="$5"
+  sandbox_git_precheck "$clone" 2>"$errfile" \
+    && run_with_timeout env GIT_PAGER=cat GIT_ALLOW_PROTOCOL=file \
+         git -C "$staging" -c transfer.fsckObjects=true \
+         fetch --quiet --no-tags "$clone" "+refs/heads/$branch:$ref" 2>"$errfile"
+}

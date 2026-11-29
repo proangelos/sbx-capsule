@@ -69,7 +69,7 @@ for repo in ${repos[@]+"${repos[@]}"}; do
 done
 report_problems "can't fetch for sandbox $n:"
 
-staging="$(mktemp -d "$SANDBOX_ROOT/.staging.XXXXXX")"
+staging="$(new_staging_dir "$SANDBOX_ROOT")"
 trap 'rm -rf -- "$staging"' EXIT
 
 # git on the staging repo: yours and the tool's config only; the pager off.

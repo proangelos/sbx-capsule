@@ -178,13 +178,14 @@ AGENT=claude'
   assert_missing "never run, by make run or make doctor" "$marker"
 }
 
-test_init_copies_the_user_config_example() {
+test_init_leaves_user_config_to_the_user() {
   mk init
+  assert_missing "init doesn't create user-config/" "$TOOL/user-config"
+  cp -R "$TOOL/user-config.example" "$TOOL/user-config"
   assert_exists "the example profile" "$TOOL/user-config/agents/pi.env.example"
   assert_exists "the example kit" "$TOOL/user-config/kits/pi-local-models/pi-local-models.yaml"
+  assert_missing "no separate subagents kit" "$TOOL/user-config/kits/pi-subagents"
   echo "mine" > "$TOOL/user-config/mine"
   mk init
   assert_eq "leaves an existing one alone" "$(cat "$TOOL/user-config/mine")" "mine"
-  assert_not_contains "says nothing about creating it" "Created $TOOL/user-config"
-  assert_missing "no copy inside it" "$TOOL/user-config/user-config.example"
 }

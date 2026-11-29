@@ -97,11 +97,14 @@ check_agent_config() {
   [[ "$AGENT_GIT_PUSH" == yes || "$AGENT_GIT_PUSH" == no ]] \
     || PROBLEMS+=("AGENT_GIT_PUSH='$AGENT_GIT_PUSH' -- use yes or no")
   # Guarded: bash before 4.4 calls an empty array unbound under set -u.
-  local i
+  # The defaults come first (config.sh), so number the user's own entries
+  # from 0, as they're written in .env.
+  local i n_default=${#DEFAULT_AGENT_INSTRUCTIONS[@]}
   if (( ${#AGENT_INSTRUCTIONS[@]} )); then
     for i in "${!AGENT_INSTRUCTIONS[@]}"; do
+      (( i >= n_default )) || continue
       [[ "${AGENT_INSTRUCTIONS[$i]}" =~ [^[:space:]] ]] \
-        || PROBLEMS+=("AGENT_INSTRUCTIONS[$i] is empty -- remove the entry, or write the instruction")
+        || PROBLEMS+=("AGENT_INSTRUCTIONS[$(( i - n_default ))] is empty -- remove the entry, or write the instruction")
     done
   fi
   if [[ -n "$SANDBOX_NOTES_FILE" && ! ( -f "$SANDBOX_NOTES_FILE" && -r "$SANDBOX_NOTES_FILE" ) ]]; then

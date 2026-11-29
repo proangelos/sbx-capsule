@@ -48,6 +48,8 @@ test_fsmonitor_and_hooks_dont_run() {
   assert_no_mark "hooks on push"
   mk fetch N=1
   assert_no_mark "hooks on fetch"
+  mk export N=1 REPO=api AS=feat/x YES=1
+  assert_no_mark "hooks on export"
   mk doctor
   assert_contains "doctor reports the hook" "hook pre-commit"
   assert_contains "and the fsmonitor" "core.fsmonitor runs a command"
@@ -85,6 +87,7 @@ test_transports_and_upload_pack_settings_dont_run() {
   mk push N=1 REPO=api AS=feat/x YES=1
   assert_ok "push still works"
   mk fetch N=1
+  mk export N=1 REPO=api AS=feat/x YES=1
   mk destroy N=1 FORCE=1
   assert_no_mark "ext::, packObjectsHook, sshCommand"
 }
@@ -107,6 +110,8 @@ test_symlinked_and_fifo_git_config_fail_closed() {
   assert_no_hang "push on a FIFO config"
   mk fetch N=2
   assert_no_hang "fetch on a FIFO config"
+  mk export N=2 REPO=api AS=feat/x YES=1
+  assert_no_hang "export on a FIFO config"
   mk new PUSH_AS=feat/y
   assert_ok "make new skips the sandbox it can't read"
   assert_contains "with a warning" "left out of the PUSH_AS check"
@@ -127,6 +132,8 @@ test_config_includes_fail_closed() {
   assert_no_hang "push"
   mk fetch N=1
   assert_no_hang "fetch"
+  mk export N=1 REPO=api AS=feat/x YES=1
+  assert_no_hang "export"
   mk new PUSH_AS=feat/y
   assert_ok "make new"
   assert_no_hang "make new's PUSH_AS check"
@@ -153,6 +160,23 @@ test_fifo_head_is_stopped_by_the_time_limit() {
   assert_no_hang "push"
   mk fetch N=1
   assert_no_hang "fetch"
+  mk export N=1 REPO=api AS=feat/x YES=1
+  assert_no_hang "export"
+}
+
+# A hook planted in the SOURCE checkout: make export's only write there is a
+# fetch with hooks off, so even a reference-transaction hook doesn't run.
+test_source_checkout_hooks_dont_fire_on_export() {
+  setup_mark
+  mk new PUSH_AS=feat/x
+  commit_in "$TOOL/1/api" "work"
+  printf '#!/bin/sh\ntouch %s\n' "$MARK" > "$SRC/api/.git/hooks/reference-transaction"
+  chmod +x "$SRC/api/.git/hooks/reference-transaction"
+  mk export N=1 REPO=api AS=review/x YES=1
+  assert_ok "export works"
+  assert_no_mark "reference-transaction"
+  git -C "$SRC/api" branch -q control-branch
+  assert_exists "control: the hook is live" "$MARK"
 }
 
 test_readme_symlink_and_fifo_on_add() {
@@ -215,6 +239,8 @@ test_make_variables_are_not_shell_code() {
     mk destroy N="$v"
     mk add N=1 REPO="$v"
     mk push N=1 REPO=api AS="$v"
+    mk export N=1 REPO=api AS="$v"
+    mk copy N=1 FROM="$v"
     mk new WITH="$v" TITLE="$v" PUSH_AS="$v"
     mk run N=1 ARGS="$v"
     mk new AGENT="$v"
@@ -307,4 +333,123 @@ test_move_into_sandbox_never_follows_a_planted_symlink_without_gnu_mv() {
   ln -s "$host" "$TOOL/1/README.md"
   mv -- "$TOOL/.staging.t/README.md" "$TOOL/1/README.md"
   assert_exists "control: plain mv follows the symlink" "$host/README.md"
+}
+
+# make copy and hostile names in FROM: a name that is shell code, with an
+# escape sequence in it, must be refused as a path, listed safely, and never
+# run or printed raw.
+test_copy_prints_hostile_names_safely() {
+  mk new
+  # The name is shell code, with an escape sequence in it. No '/' in it:
+  # a file name can't contain one. The cwd during tests is $TOOL, so if
+  # the name were ever executed, PWNED would appear there.
+  local name="x; touch PWNED; "$'\e[31m'
+  echo "data" > "$TOOL/1/$name"
+  mk copy N=1 FROM="$name" YES=1
+  assert_ok "make copy"
+  [[ ! -e "$TOOL/PWNED" ]] || fail "the hostile name was executed (touch PWNED ran)"
+  assert_not_contains "no raw escape sequence in the output" $'\e[31m'
+}
+
+# A symlink is an entry in its own right: a FROM that is, or crosses, a
+# symlink is refused before anything is touched.
+test_copy_refuses_a_symlink_component_in_from() {
+  mk new
+  local host="$T/host"
+  mkdir -p "$host"
+  echo "a host file" > "$host/secret"
+  ln -s "$host" "$TOOL/1/dirlink"
+  ln -s "$host/secret" "$TOOL/1/filelink"
+  # Control: the links are live -- plain cat reads the host file through them.
+  assert_eq "control: the links read the host file" "$(cat "$TOOL/1/filelink")" "a host file"
+  mk copy N=1 FROM=dirlink YES=1
+  assert_fails "FROM that is a symlink"
+  assert_contains "says why" "FROM crosses a symlink"
+  mk copy N=1 FROM=dirlink/secret YES=1
+  assert_fails "FROM through a symlink"
+  assert_contains "says why" "FROM crosses a symlink"
+  mk copy N=1 FROM=filelink YES=1
+  assert_fails "FROM that is a file link"
+  assert_contains "says why" "FROM crosses a symlink"
+  assert_missing "nothing was copied" "$TOOL/.copies"
+}
+
+# A symlink inside a copied folder is skipped and listed, never followed:
+# its target, a host file, is neither read nor copied.
+test_copy_skips_a_nested_symlink() {
+  mk new
+  local host="$T/host"
+  mkdir -p "$host" "$TOOL/1/docs"
+  echo "a host file" > "$host/secret"
+  ln -s "$host/secret" "$TOOL/1/docs/link"
+  echo "real" > "$TOOL/1/docs/real.txt"
+  mk copy N=1 FROM=docs YES=1
+  assert_ok "make copy"
+  assert_contains "the link is listed" "link"
+  assert_eq "the link itself isn't in the copy" "$(find "$TOOL/.copies" -name link)" ""
+  assert_eq "the real file is" "$(cat "$TOOL/.copies/1/"*/docs/real.txt)" "real"
+  # Control: the link is live -- plain cat reads the host file through it.
+  assert_eq "control: the link is live" "$(cat "$TOOL/1/docs/link")" "a host file"
+}
+
+# A FIFO inside a copied folder is listed without being read: reading it
+# would hang, and the test runner would time out the whole run.
+test_copy_skips_a_nested_fifo_without_hanging() {
+  mk new
+  mkdir -p "$TOOL/1/docs"
+  mkfifo "$TOOL/1/docs/pipe"
+  echo "real" > "$TOOL/1/docs/real.txt"
+  mk copy N=1 FROM=docs YES=1
+  assert_ok "make copy (no hang)"
+  assert_contains "the FIFO is listed" "pipe"
+  assert_missing "the FIFO isn't in the copy" "$TOOL/.copies/1/"*/docs/pipe
+  assert_exists "the real file is" "$TOOL/.copies/1/"*/docs/real.txt
+}
+
+# A nested .git folder (a bare init the agent left behind) never leaves the
+# sandbox; the folder is listed once and its contents aren't even named.
+test_copy_never_copies_a_nested_git_folder() {
+  mk new
+  mkdir -p "$TOOL/1/docs/.git/hooks"
+  echo "x" > "$TOOL/1/docs/.git/config"
+  echo "x" > "$TOOL/1/docs/.git/hooks/pre-commit"
+  echo "real" > "$TOOL/1/docs/real.txt"
+  mk copy N=1 FROM=docs YES=1
+  assert_ok "make copy"
+  assert_contains "the .git folder is listed" ".git"
+  assert_missing "no .git in the copy" "$TOOL/.copies/1/"*/docs/.git
+  assert_missing "not even its contents" "$TOOL/.copies/1/"*/docs/.git/hooks/pre-commit
+  assert_exists "the rest is" "$TOOL/.copies/1/"*/docs/real.txt
+}
+
+# A file the host can't read (a file the VM left root-owned, or otherwise)
+# is skipped and listed in a folder copy, and copies nothing on its own.
+test_copy_skips_an_unreadable_file_and_lists_it() {
+  mk new
+  mkdir -p "$TOOL/1/docs"
+  echo "secret" > "$TOOL/1/docs/locked"
+  chmod 000 "$TOOL/1/docs/locked"
+  echo "real" > "$TOOL/1/docs/real.txt"
+  mk copy N=1 FROM=docs YES=1
+  assert_ok "make copy (a refused read is listed, not fatal)"
+  assert_contains "the file is listed" "locked"
+  assert_missing "the unreadable file isn't in the copy" "$TOOL/.copies/1/"*/docs/locked
+  assert_exists "the rest is" "$TOOL/.copies/1/"*/docs/real.txt
+  local before after
+  before="$(find "$TOOL/.copies/1" -mindepth 1 -maxdepth 1 -type d | wc -l)"
+  mk copy N=1 FROM=docs/locked YES=1
+  assert_fails "a single unreadable file copies nothing"
+  assert_contains "says why" "couldn't be read"
+  after="$(find "$TOOL/.copies/1" -mindepth 1 -maxdepth 1 -type d | wc -l)"
+  assert_eq "the failed copy kept nothing new" "$after" "$before"
+}
+
+test_copy_of_a_single_file_is_a_snapshot() {
+  mk new
+  echo "v1" > "$TOOL/1/report.md"
+  mk copy N=1 FROM=report.md YES=1
+  assert_ok "make copy"
+  echo "v2" >> "$TOOL/1/report.md"
+  OUT="$(cat "$TOOL/.copies/1/"*/report.md)"
+  assert_eq "an in-place edit after the copy doesn't change it" "v1" "$OUT"
 }

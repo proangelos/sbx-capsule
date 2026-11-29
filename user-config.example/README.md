@@ -2,9 +2,9 @@
 
 Your own files for this checkout of sbx-capsule: agent profiles, local kits
 and kit args files. `user-config/` is gitignored, like `.env`. This folder,
-`user-config.example/`, is the tracked template: `make init` copies it to
-`user-config/` if you don't have one yet (or run
-`cp -R user-config.example user-config`).
+`user-config.example/`, is the tracked template. `make init` doesn't copy it; when you want it, run
+`cp -R user-config.example user-config` (from the tool's folder, and only if
+`user-config/` doesn't exist yet).
 
 No sandbox VM mounts `user-config/`, so no agent can change what the next VM
 is created with. Keep it that way: the tool refuses profiles, kits and args
@@ -27,6 +27,16 @@ The examples set up Pi on models served by your own machine:
    8080.
 4. `make doctor` checks the profile. Then `make new AGENT=pi` and
    `make run N=<n>`.
+
+The kit also installs the [pi-subagents](https://pi.dev/packages/pi-subagents)
+extension when the VM is created. **That is why the kit allows
+`registry.npmjs.org`**: only during the network policy's install phase, which
+is closed before the agent starts, so the running agent has no npm access.
+The version is pinned (0.88.0), in the install hook and in the `packages`
+arg's default; keep them in step when you bump it, and read a Pi package's
+source first, since packages run code. To go without the extension, see the
+kit's comments. The subagents install hasn't been rechecked on a fresh VM
+since the kits were merged.
 
 Never put API keys in these files: name them in a profile's `CREDENTIALS`
 and set them with `sbx secret set` (README.md, "Kit-based agents and

@@ -53,6 +53,17 @@ has_symlink_under() {
   return 1
 }
 
+# special_entries_under <root>  -- every entry anywhere under <root> that
+# is not a regular file or folder: a symlink, a FIFO, a socket, a device,
+# one NUL-separated full path per entry, in find's order. find -P, never
+# -L: a link is one entry (itself), and a symlinked folder's contents are
+# never listed. <root> itself is not listed (-mindepth 1). The agent's
+# handiwork is untrusted: callers remove or skip the entries, never follow
+# them (destroy.sh removes them before archiving the notes).
+special_entries_under() {
+  find -P "$1" -mindepth 1 ! -type f ! -type d -print0
+}
+
 # Files create.sh writes at a sandbox's root; destroy.sh deletes exactly
 # these (anything else there is notes, and gets archived). create.sh and
 # run.sh also write .vscode/settings.json (scripts/lib/vscode.sh), which
@@ -112,7 +123,7 @@ FETCH_BUNDLE_GLOB='.fetch-*.bundle'
 # another, so a config change in between would let a filter through. Only
 # `git config` (which never runs a filter) is safe while a VM can change the
 # clone; for anything else, stop the VM first (destroy.sh does, through
-# vms_running_on in host_safety.sh).
+# quiesce_sandbox in host_safety.sh).
 sandbox_git() {
   local dir="$1" rec key name sub val seen=$'\n' overrides=() list rc=0
   shift
@@ -318,7 +329,37 @@ snapshot_sandbox_file() {
 # run refuses while one could). make destroy removes it with the sandbox.
 #   push_as   the sandbox's PUSH_AS, or an empty line (create.sh)
 #   pushed    "<repo> <sha>" per commit make push sent (push.sh)
+#   exported  "<repo> <sha> <AS>" per commit make export put in a source
+#             checkout branch (export.sh)
+#   agent     the sandbox's own agent, or an empty line (profiles.sh)
+#   agent_sum a checksum of the profile it was made from (profiles.sh)
 state_dir_of() { printf '%s\n' "$SANDBOX_ROOT/.state/$(basename "$1")"; }
+
+# new_staging_dir <root>  -- a temporary .staging folder under <root>,
+# outside every clone (staging repos are never built in a clone's .git,
+# which the agent can rewrite). mktemp fails with a message of its own, and
+# set -e stops the script there.
+new_staging_dir() {
+  mktemp -d "$1/.staging.XXXXXX" 2> /dev/null
+}
+
+# record_export <sandbox_dir> <repo> <sha> <branch>  -- records a commit
+# make export put in a source checkout branch, so make destroy counts it
+# as saved.
+record_export() {
+  local d
+  d="$(state_dir_of "$1")"
+  mkdir -p "$d" && printf '%s %s %s\n' "$2" "$3" "$4" >> "$d/exported"
+}
+
+# read_exports <sandbox_dir>  -- prints the sandbox's exported lines, one
+# per line, "<repo> <sha> <AS>"; nothing if there are none.
+read_exports() {
+  local f
+  f="$(state_dir_of "$1")/exported"
+  [[ -f "$f" ]] && cat "$f"
+  return 0
+}
 
 # record_push_as <sandbox_dir> <push_as>  -- writes the push_as record.
 record_push_as() {
@@ -337,4 +378,87 @@ read_push_as() {
   SANDBOX_PUSH_AS=""
   [[ -f "$f" ]] || return 1
   IFS= read -r SANDBOX_PUSH_AS < "$f" || true
+}
+
+# copy_out_of_sandbox <src> <dest>  -- copy <src>, a regular file or a
+# folder inside a sandbox, into <dest> under a .staging.* folder the VM can't
+# see (new_staging_dir), and print every entry it skips, one per line,
+# safe_text'ed, so the caller can list them.
+#
+# The walk is find -P: a link is never followed -- a symlink is an entry in
+# its own right, and the contents of a symlinked folder are never listed.
+# Folders become folders (mkdir -p). A regular file is read through
+# snapshot_sandbox_file -- a hard link into a temp under <dest>, copied,
+# then the link unlinked -- so a file the VM changes mid-copy is read as one
+# file, not as two different halves. Everything else (symlinks, FIFOs,
+# sockets, devices), any .git path met mid-walk, and a snapshot the host
+# refuses (a file left root-owned by the VM) are skipped and listed, never
+# fatal: a copy of what's there is still useful, and the list says what
+# wasn't copied. Fails (returns 1) only when the copy itself couldn't be
+# made -- a single-file <src> whose snapshot is refused, or a mkdir/cp
+# failure -- and the caller turns that into "nothing kept" via the staging
+# trap.
+copy_out_of_sandbox() {
+  local src="$1" dest="$2" full rel snap
+  if [[ -f "$src" && ! -L "$src" ]]; then
+    # A single regular file: snapshot to a new inode, like the folder case,
+    # so a later in-place edit of the sandbox file can't change the copy.
+    # Readable, or refused: a copy of an unreadable file is a copy you can't
+    # read.
+    [[ -r "$src" ]] || return 1
+    local snap
+    snap="$(dirname "$dest")/.$BASHPID.copy-snap"
+    if ! snapshot_sandbox_file "$src" "$snap"; then
+      rm -f -- "$snap"
+      return 1
+    fi
+    if ! cp -- "$snap" "$dest"; then
+      rm -f -- "$snap"
+      return 1
+    fi
+    rm -f -- "$snap"
+    return 0
+  fi
+  [[ -d "$src" && ! -L "$src" ]] || return 1
+  mkdir -p -- "$dest" || return 1
+  while IFS= read -r -d '' full; do
+    rel="${full#"$src"/}"
+    # .git: the folder itself and everything under it never leave. The
+    # folder is listed once; its contents aren't even named.
+    if [[ "$rel" == .git/* || "$rel" == */.git/* ]]; then
+      continue
+    fi
+    if [[ "$rel" == .git || "$rel" == */.git ]]; then
+      printf '%s\n' "$(safe_text "$rel")"
+      continue
+    fi
+    if [[ -L "$full" ]]; then
+      printf '%s\n' "$(safe_text "$rel")"
+    elif [[ -d "$full" ]]; then
+      mkdir -p -- "$dest/$rel" || return 1
+    elif [[ -f "$full" ]]; then
+      if [[ ! -r "$full" ]]; then
+        # The host can't read it (a file left root-owned by the VM, or
+        # otherwise): listed, never fatal.
+        printf '%s\n' "$(safe_text "$rel")"
+        continue
+      fi
+      snap="$dest/.$BASHPID.copy-snap"
+      if snapshot_sandbox_file "$full" "$snap"; then
+        if ! cp -- "$snap" "$dest/$rel"; then
+          rm -f -- "$snap"
+          return 1
+        fi
+        rm -f -- "$snap"
+      else
+        # The snapshot itself was refused: listed, never fatal.
+        printf '%s\n' "$(safe_text "$rel")"
+      fi
+    else
+      # A FIFO, socket, device, or something find won't name: listed, never
+      # read (reading a FIFO would hang).
+      printf '%s\n' "$(safe_text "$rel")"
+    fi
+  done < <(find -P "$src" -mindepth 1 -print0)
+  return 0
 }
