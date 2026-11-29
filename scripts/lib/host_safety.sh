@@ -1,3 +1,4 @@
+# shellcheck disable=SC2034  # globals set here are read by the files that source this one
 # Host safety checks: ways an sbx VM could reach past its own sandbox
 # folder into the host. Shared by `make run`, which refuses to start a VM
 # while any of them fails, and `make doctor`. Each appends to PROBLEMS
