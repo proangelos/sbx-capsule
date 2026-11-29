@@ -65,7 +65,8 @@ human_bytes() {
 # find -P so a symlinked folder's contents aren't counted.
 file_stats() {
   local p="$1" c s
-  c="$( { find -P "$p" -type f -print0 2> /dev/null || true; } | tr -cd '\0' | wc -c )"
+  # wc pads piped counts with spaces on macOS; strip them so the guard below sees a bare number.
+  c="$( { find -P "$p" -type f -print0 2> /dev/null || true; } | tr -cd '\0' | wc -c | tr -d '[:space:]' )"
   s="$( { find -P "$p" -type f -exec wc -c {} + 2> /dev/null || true; } | awk '$2 == "total" { next } { s += $1 } END { print s + 0 }' )"
   [[ "$c" =~ ^[0-9]+$ ]] || c=0
   [[ "$s" =~ ^[0-9]+$ ]] || s=0
