@@ -386,8 +386,8 @@ Run these from the tool's folder, \`$SANDBOX_ROOT\`:
 make run N=$next                  # start the agent ($AGENT_SPEC) in a Docker Sandbox VM on this folder; again to reattach
 make add N=$next REPO="<repo>[:<branch>] ..."   # clone more repos into this sandbox (see "Repos added after creation")
 make fetch N=$next [REPO="<repo>"]  # fetch origin's new commits; leaves .fetch-<repo>.bundle here for the agent to apply
-make copy-out N=$next [FROM=<path>] # copy a file or folder out of this sandbox into the tool's .copies/ (stops the VM first; FROM defaults to workspace-docs/exports)
-make copy-in N=$next FROM=<host path> [TO=workspace-docs/imports]  # copy a host file or folder into this sandbox (stops the VM first)
+make copy-out N=$next [FROM=<path>] # copy a file or folder out of this sandbox into the tool's .copies/ (stops the VM first; FROM defaults to workspace-docs/export)
+make copy-in N=$next FROM=<host path> [TO=workspace-docs/import]  # copy a host file or folder into this sandbox (stops the VM first)
 make stop N=$next                 # stop the VM, keeping its state; make run starts it again
 make destroy N=$next              # tear down (see "Tear down")
 \`\`\`
@@ -546,11 +546,11 @@ testing/verification steps, investigation notes, and handoff notes --
 anything *about* the work. Docs that are *part of the deliverable* (repo
 docs, ADRs, changelogs, READMEs the pull request should include) still belong in
 the repo. **Taking files out:** any file that needs to be taken out of the
-workspace (a handoff, a plan, a report, …) goes in \`workspace-docs/exports/\`
+workspace (a handoff, a plan, a report, …) goes in \`workspace-docs/export/\`
 — not in a repo clone and not loose at the sandbox root. Tell the user to
 run \`make copy-out N=$next\` (its default \`FROM\`); do not move it anywhere
 else yourself. **Checking imports first:** before searching the rest of the
-workspace or starting work, check \`workspace-docs/imports/\` — newest
+workspace or starting work, check \`workspace-docs/import/\` — newest
 \`<YYYYmmdd-HHMMSS>/\` first. Files there were imported from the host with
 \`make copy-in\`; read them before looking in the clones. If the folder is
 empty or missing, carry on as normal.
@@ -589,11 +589,11 @@ write_agent_shims "$sandbox_dir" "$next"
 # VS Code workspace settings for `make code`: no VM has seen this folder
 # yet, so they're written in place; make run mounts .vscode read-only.
 mkdir "$sandbox_dir/.vscode"
-# workspace-docs/{imports,exports}: the sanctioned staging areas for
-# make copy-in (imports land in workspace-docs/imports/<timestamp>/) and
-# make copy-out (exports default to workspace-docs/exports/). Before the
+# workspace-docs/{import,export}: the sanctioned staging areas for
+# make copy-in (imports land in workspace-docs/import/<timestamp>/) and
+# make copy-out (exports default to workspace-docs/export/). Before the
 # trap is disarmed, so a later failure still removes the partial sandbox.
-mkdir -p "$sandbox_dir/workspace-docs/imports" "$sandbox_dir/workspace-docs/exports"
+mkdir -p "$sandbox_dir/workspace-docs/import" "$sandbox_dir/workspace-docs/export"
 write_vscode_settings "$sandbox_dir/.vscode"
 
 # Created: from here on, a failure must not delete the sandbox.

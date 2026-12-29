@@ -199,11 +199,11 @@ test_copy_refuses_bad_from() {
   local before
   before="$(tree_state)"
   mk copy-out N=1
-  assert_fails "omitted FROM defaults to empty workspace-docs/exports"
+  assert_fails "omitted FROM defaults to empty workspace-docs/export"
   assert_contains "empty default warns" "is empty"
-  rm -rf "$TOOL/1/workspace-docs/exports"
+  rm -rf "$TOOL/1/workspace-docs/export"
   mk copy-out N=1
-  assert_fails "omitted FROM with no workspace-docs/exports"
+  assert_fails "omitted FROM with no workspace-docs/export"
   assert_contains "names the missing default" "FROM doesn't exist in the sandbox"
   mk copy-out N=1 FROM=/etc/passwd
   assert_fails "an absolute FROM"
@@ -220,7 +220,7 @@ test_copy_refuses_bad_from() {
   mk copy-out N=1 FROM=api/.git/objects
   assert_fails "inside a clone's .git"
   assert_contains "says why" "FROM is inside a .git folder"
-  mkdir -p "$TOOL/1/workspace-docs/exports"
+  mkdir -p "$TOOL/1/workspace-docs/export"
   assert_eq "tree unchanged" "$(tree_state)" "$before"
 }
 

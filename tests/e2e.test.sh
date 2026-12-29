@@ -323,25 +323,25 @@ test_copy_takes_a_file_out_and_survives_destroy() {
   assert_exists "the copy survives the destroy" "$c"
 }
 
-test_new_creates_workspace_docs_imports_and_exports() {
+test_new_creates_workspace_docs_import_and_export() {
   mk new
   assert_ok "make new"
-  assert_exists "workspace-docs/imports" "$TOOL/1/workspace-docs/imports"
-  assert_exists "workspace-docs/exports" "$TOOL/1/workspace-docs/exports"
+  assert_exists "workspace-docs/import" "$TOOL/1/workspace-docs/import"
+  assert_exists "workspace-docs/export" "$TOOL/1/workspace-docs/export"
   OUT="$(cat "$TOOL/1/AGENTS.md")"
-  assert_contains "AGENTS.md tells the agent to put outbound files in exports" "workspace-docs/exports/"
+  assert_contains "AGENTS.md tells the agent to put outbound files in exports" "workspace-docs/export/"
   assert_contains "AGENTS.md tells the agent to check imports first" "before searching the rest of the"
-  assert_contains "AGENTS.md names the imports folder" "workspace-docs/imports/"
+  assert_contains "AGENTS.md names the imports folder" "workspace-docs/import/"
 }
 
 test_copy_out_defaults_to_workspace_docs_export() {
   mk new
-  echo "default export" > "$TOOL/1/workspace-docs/exports/note.md"
+  echo "default export" > "$TOOL/1/workspace-docs/export/note.md"
   mk copy-out N=1 YES=1
   assert_ok "bare make copy-out"
   local c
   c="$(find "$TOOL/.copies" -name note.md)"
-  [[ "$c" =~ ^$TOOL/\.copies/1/[0-9]{8}-[0-9]{6}/exports/note\.md$ ]] || _fail "default copy landed wrong: $c"
+  [[ "$c" =~ ^$TOOL/\.copies/1/[0-9]{8}-[0-9]{6}/export/note\.md$ ]] || _fail "default copy landed wrong: $c"
 }
 
 test_copy_out_refuses_empty_export_before_stopping_vm() {
@@ -363,8 +363,8 @@ test_copy_in_default_and_explicit_to() {
   mk copy-in N=1 FROM="$T/host-src/data.txt" YES=1
   assert_ok "copy-in default TO"
   local c
-  c="$(find "$TOOL/1/workspace-docs/imports" -name data.txt)"
-  [[ "$c" =~ ^$TOOL/1/workspace-docs/imports/[0-9]{8}-[0-9]{6}/data\.txt$ ]] || _fail "default import landed wrong: $c"
+  c="$(find "$TOOL/1/workspace-docs/import" -name data.txt)"
+  [[ "$c" =~ ^$TOOL/1/workspace-docs/import/[0-9]{8}-[0-9]{6}/data\.txt$ ]] || _fail "default import landed wrong: $c"
   assert_eq "content" "$(cat "$c")" "imported"
   mk copy-in N=1 FROM="$T/host-src/data.txt" TO=custom/place YES=1
   assert_ok "copy-in explicit TO"
@@ -381,7 +381,7 @@ test_copy_in_preserves_executable_and_strips_setuid() {
   mk copy-in N=1 FROM="$T/host-src" YES=1
   assert_ok "copy-in folder"
   local d
-  d="$(find "$TOOL/1/workspace-docs/imports" -maxdepth 1 -type d -name '[0-9]*' | head -1)"
+  d="$(find "$TOOL/1/workspace-docs/import" -maxdepth 1 -type d -name '[0-9]*' | head -1)"
   [[ -x "$d/host-src/run.sh" ]] || _fail "executable bit lost"
   local mode
   mode="$(stat -c %a "$d/host-src/suid" 2>/dev/null || echo 0)"

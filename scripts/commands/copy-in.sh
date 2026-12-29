@@ -2,12 +2,12 @@
 # copy-in -- bring a host file or folder into a sandbox, without the VM's help.
 #
 # Usage: scripts/commands/copy-in.sh <n> <FROM> [TO] [BIG] [YES]
-#   (or: make copy-in N=<n> FROM=<host path> [TO=workspace-docs/imports] [BIG=1] [YES=1])
+#   (or: make copy-in N=<n> FROM=<host path> [TO=workspace-docs/import] [BIG=1] [YES=1])
 #   FROM   a host file or folder (absolute, or relative to the invocation
 #          cwd). Must exist, be a regular file or folder, and not be a
 #          symlink or inside a sandbox folder or .copies.
 #   TO     a destination directory inside the sandbox (default
-#          workspace-docs/imports). The import lands in
+#          workspace-docs/import). The import lands in
 #          $TO/<YYYYmmdd-HHMMSS>/<basename of FROM> -- never overwriting.
 #   BIG=1  skip the "this is big" question (over 5,000 files or 500 MB).
 #   YES=1  don't ask before stopping the sandbox's VM.
@@ -19,7 +19,7 @@ set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/all.sh"
 
-n="${1:-}" FROM="${2:-${FROM:-}}" TO="${3:-${TO:-workspace-docs/imports}}" BIG="${4:-${BIG:-}}" YES="${5:-${YES:-}}"
+n="${1:-}" FROM="${2:-${FROM:-}}" TO="${3:-${TO:-workspace-docs/import}}" BIG="${4:-${BIG:-}}" YES="${5:-${YES:-}}"
 [[ -n "$n" && -n "$FROM" ]] || die "usage: make copy-in N=<sandbox number> FROM=<host path> [TO=<path in the sandbox>] [BIG=1] [YES=1]"
 validate_config
 sandbox_dir="$(find_sandbox_dir "$n")"

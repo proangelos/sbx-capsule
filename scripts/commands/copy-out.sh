@@ -5,7 +5,7 @@
 #   (or: make copy-out N=<n> [FROM=<path>] [BIG=1] [YES=1])
 #   FROM   the file or folder to copy, relative to the sandbox's root (its own
 #          folder): FROM=docs, FROM=api/src. Not a path on the host, and not a
-#          clone's branch. Defaults to workspace-docs/exports; an empty
+#          clone's branch. Defaults to workspace-docs/export; an empty
 #          indicated directory fails with a warning before any VM stop.
 #   BIG=1  skip the "this is big" question (over 5,000 files or 500 MB).
 #   YES=1  don't ask before stopping the sandbox's VM (needed without a
@@ -28,7 +28,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/../lib/all.sh"
 
 # FROM, BIG and YES may come positionally (scripts/commands/copy-out.sh N FROM BIG YES)
 # or through the environment (make copy-out exports every TARGET_VARS variable).
-n="${1:-}" FROM="${2:-${FROM:-workspace-docs/exports}}" BIG="${3:-${BIG:-}}" YES="${4:-${YES:-}}"
+n="${1:-}" FROM="${2:-${FROM:-workspace-docs/export}}" BIG="${3:-${BIG:-}}" YES="${4:-${YES:-}}"
 [[ -n "$n" ]] || die "usage: make copy-out N=<sandbox number> [FROM=<path in the sandbox>] [BIG=1] [YES=1]"
 validate_config
 sandbox_dir="$(find_sandbox_dir "$n")"

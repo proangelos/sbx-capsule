@@ -119,11 +119,11 @@ export: ## Export a sandbox clone's commits to a local branch in its source chec
 	@test -n "$$N" -a -n "$$REPO" -a -n "$$AS" || { echo "usage: make export N=<sandbox number> REPO=\"<repo> ...\" AS=<branch> [YES=1]" >&2; exit 1; }
 	@"$(CMD)/export.sh" "$$N" "$$REPO"
 
-copy-out: ## Copy files out of a sandbox into the tool's .copies/ (make copy-out N=<n> [FROM=<path>] [BIG=1] [YES=1]; FROM defaults to workspace-docs/exports)
+copy-out: ## Copy files out of a sandbox into the tool's .copies/ (make copy-out N=<n> [FROM=<path>] [BIG=1] [YES=1]; FROM defaults to workspace-docs/export)
 	@test -n "$$N" || { echo "usage: make copy-out N=<sandbox number> [FROM=<path in the sandbox>] [BIG=1] [YES=1]" >&2; exit 1; }
 	@"$(CMD)/copy-out.sh" "$$N" "$$FROM"
 
-copy-in: ## Copy files into a sandbox from the host (make copy-in N=<n> FROM=<host path> [TO=workspace-docs/imports] [BIG=1] [YES=1])
+copy-in: ## Copy files into a sandbox from the host (make copy-in N=<n> FROM=<host path> [TO=workspace-docs/import] [BIG=1] [YES=1])
 	@test -n "$$N" || { echo "usage: make copy-in N=<sandbox number> FROM=<host path> [TO=<path in the sandbox>] [BIG=1] [YES=1]" >&2; exit 1; }
 	@test -n "$$FROM" || { echo "FROM is required: make copy-in N=<sandbox number> FROM=<host path>" >&2; exit 1; }
 	@"$(CMD)/copy-in.sh" "$$N" "$$FROM" "$$TO"
