@@ -22,7 +22,7 @@
 # (.state/<n>-<title>/pushed). Removed by make destroy.
 /.state/
 
-# Files copied out of a sandbox by make copy (.copies/<n>-<title>/<timestamp>/). No VM mounts it.
+# Files copied out of a sandbox by make copy-out (.copies/<n>-<title>/<timestamp>/). No VM mounts it.
 /.copies/
 
 # Your own files for this checkout: agent profiles (agents/<name>.env), local

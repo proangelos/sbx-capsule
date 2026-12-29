@@ -41,3 +41,4 @@ source "$LIB_DIR/push_as.sh"    # PUSH_AS checks
 source "$LIB_DIR/clone.sh"      # clone_repo, resumed_banner
 source "$LIB_DIR/host_safety.sh" # VM mounts and sbx settings that reach the host
 source "$LIB_DIR/vscode.sh"     # make code: VS Code in the VM, its settings and checks
+source "$LIB_DIR/copy_common.sh" # make copy-out / copy-in: vm_status_of, human_bytes, file_stats

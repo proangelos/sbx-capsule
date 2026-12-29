@@ -144,7 +144,7 @@ for repo in "${repos[@]}"; do
 
   ahead="$(bare_git rev-list --count "$sha" --not "$source_tip")"
   if [[ "$ahead" == 0 ]]; then
-    echo "$repo: no commits on $branch beyond $source_branch -- nothing to export. The agent may have left its work uncommitted: ask it to commit (or set AGENT_INSTRUCTIONS in .env), or commit it yourself in make code N=$n. make copy takes uncommitted files."
+    echo "$repo: no commits on $branch beyond $source_branch -- nothing to export. The agent may have left its work uncommitted: ask it to commit (or set AGENT_INSTRUCTIONS in .env), or commit it yourself in make code N=$n. make copy-out takes uncommitted files."
     continue
   fi
 

@@ -298,7 +298,7 @@ fetch_rule="- **Newer commits from origin:** ask the user to run
   then rebase or merge as agreed. Never ask the user to run git in a clone
   on the host: its config and hooks are yours, and would run as them."
 # make export is available whatever AGENT_GIT_PUSH is: it pushes nothing.
-export_rule="- **\`make export\` moves commits to a local branch on the host.** \`make export N=$next REPO=\"<repo>\" AS=<branch>\` takes the commits on your branch into a local branch in the source checkout, without pushing anywhere. Commits only: uncommitted files don't move -- commit them, or the user can \`make copy\` them."
+export_rule="- **\`make export\` moves commits to a local branch on the host.** \`make export N=$next REPO=\"<repo>\" AS=<branch>\` takes the commits on your branch into a local branch in the source checkout, without pushing anywhere. Commits only: uncommitted files don't move -- commit them, or the user can \`make copy-out\` them."
 if [[ "$AGENT_GIT_PUSH" == yes ]]; then
   readme_push_note="The agent may push its own branch (\`AGENT_GIT_PUSH=yes\` in \`.env\`), if
 the git host is on the sbx network allow-list and credentials are set up
@@ -386,7 +386,8 @@ Run these from the tool's folder, \`$SANDBOX_ROOT\`:
 make run N=$next                  # start the agent ($AGENT_SPEC) in a Docker Sandbox VM on this folder; again to reattach
 make add N=$next REPO="<repo>[:<branch>] ..."   # clone more repos into this sandbox (see "Repos added after creation")
 make fetch N=$next [REPO="<repo>"]  # fetch origin's new commits; leaves .fetch-<repo>.bundle here for the agent to apply
-make copy N=$next FROM=<path>      # copy a file or folder out of this sandbox into the tool's .copies/ (stops the VM first)
+make copy-out N=$next [FROM=<path>] # copy a file or folder out of this sandbox into the tool's .copies/ (stops the VM first; FROM defaults to workspace-docs/exports)
+make copy-in N=$next FROM=<host path> [TO=workspace-docs/imports]  # copy a host file or folder into this sandbox (stops the VM first)
 make stop N=$next                 # stop the VM, keeping its state; make run starts it again
 make destroy N=$next              # tear down (see "Tear down")
 \`\`\`
@@ -544,7 +545,15 @@ instead of loose at the root. That covers plans,
 testing/verification steps, investigation notes, and handoff notes --
 anything *about* the work. Docs that are *part of the deliverable* (repo
 docs, ADRs, changelogs, READMEs the pull request should include) still belong in
-the repo.
+the repo. **Taking files out:** any file that needs to be taken out of the
+workspace (a handoff, a plan, a report, …) goes in \`workspace-docs/exports/\`
+— not in a repo clone and not loose at the sandbox root. Tell the user to
+run \`make copy-out N=$next\` (its default \`FROM\`); do not move it anywhere
+else yourself. **Checking imports first:** before searching the rest of the
+workspace or starting work, check \`workspace-docs/imports/\` — newest
+\`<YYYYmmdd-HHMMSS>/\` first. Files there were imported from the host with
+\`make copy-in\`; read them before looking in the clones. If the folder is
+empty or missing, carry on as normal.
 
 - **Naming:** \`<KIND>-<topic>.md\`, where \`<KIND>\` is \`PLAN\`, \`VERIFY\`,
   \`NOTES\`, or \`HANDOFF\` and \`<topic>\` is short kebab-case (e.g.
@@ -580,6 +589,11 @@ write_agent_shims "$sandbox_dir" "$next"
 # VS Code workspace settings for `make code`: no VM has seen this folder
 # yet, so they're written in place; make run mounts .vscode read-only.
 mkdir "$sandbox_dir/.vscode"
+# workspace-docs/{imports,exports}: the sanctioned staging areas for
+# make copy-in (imports land in workspace-docs/imports/<timestamp>/) and
+# make copy-out (exports default to workspace-docs/exports/). Before the
+# trap is disarmed, so a later failure still removes the partial sandbox.
+mkdir -p "$sandbox_dir/workspace-docs/imports" "$sandbox_dir/workspace-docs/exports"
 write_vscode_settings "$sandbox_dir/.vscode"
 
 # Created: from here on, a failure must not delete the sandbox.

@@ -250,8 +250,8 @@ test_copy_keeps_nothing_when_the_vm_comes_back() {
   touch "$FAKE_SBX_DIR/revive"
   local before
   before="$(tree_state)"
-  mk copy N=1 FROM=hello.txt YES=1
-  assert_fails "make copy with the VM back"
+  mk copy-out N=1 FROM=hello.txt YES=1
+  assert_fails "make copy-out with the VM back"
   assert_contains "says why" "VM is running again"
   assert_missing "no .copies entry" "$TOOL/.copies"
   assert_eq "no .staging left" "$(find "$TOOL" -maxdepth 1 -name '.staging.*')" ""

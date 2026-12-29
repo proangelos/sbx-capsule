@@ -9,7 +9,19 @@ how to migrate.
 
 ## [Unreleased]
 
+### Changed (breaking)
+
+- `make copy` is renamed to `make copy-out` (no alias kept); `make copy-out`
+  with `FROM` omitted now defaults to `workspace-docs/exports`, and an empty
+  indicated directory fails with a warning before any VM is stopped.
+  `make new` now creates `workspace-docs/{imports,exports}` in every sandbox.
+  The generated `AGENTS.md` instructs the agent to put files needing to be
+  taken out in `workspace-docs/exports/` and to check `workspace-docs/imports/`
+  before the rest of the workspace.
+
 ### Added
+
+- `make copy-in N=<n> FROM=<host path> [TO=workspace-docs/imports] [BIG=1] [YES=1]`: copies a host file or folder into a sandbox, landing in `$TO/<YYYYmmdd-HHMMSS>/<basename of FROM>` (never overwriting), stopping the VM first and re-checking it stayed stopped.
 
 - `make export N=<n> REPO="<repo> ..." AS=<branch> [YES=1]`: takes a
   clone's commits into a local branch in its source checkout, without
@@ -22,13 +34,13 @@ how to migrate.
   is required, and `sandbox/*` names, a repo's source branch, and a branch
   checked out in a source checkout or one of its worktrees are refused. A
   repo with no commits beyond its source branch gets a note, not a question
-  (it names `AGENT_INSTRUCTIONS` and `make copy`), and the summary always
+  (it names `AGENT_INSTRUCTIONS` and `make copy-out`), and the summary always
   ends with the reminder that uncommitted changes stay in the clone. `make
   destroy` counts exported commits as saved (`.state/<n>/exported`, next to
   `make push`'s record). Needs a git that accepts
   `git fetch --no-write-fetch-head` (probed for, not version-pinned);
   `make doctor` notes a git without it.
-- `make copy N=<n> FROM=<path> [BIG=1] [YES=1]`: copies a file or folder
+- `make copy-out N=<n> [FROM=<path>] [BIG=1] [YES=1]` (FROM defaults to `workspace-docs/exports`): copies a file or folder
   out of a sandbox into the tool's gitignored
   `.copies/<n>/<YYYYmmdd-HHMMSS>/`, without the VM ever seeing the
   destination. `FROM` is

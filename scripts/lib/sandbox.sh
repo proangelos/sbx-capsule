@@ -53,6 +53,21 @@ has_symlink_under() {
   return 1
 }
 
+# has_symlink_component <absolute-path>  -- true if any component of an
+# absolute path (from / down, endpoint included) is a symlink. Walks with
+# [[ -L ]] only, never following links.
+has_symlink_component() {
+  local p="" part rest="${1#/}"
+  while [[ -n "$rest" ]]; do
+    part="${rest%%/*}"
+    [[ "$rest" == */* ]] && rest="${rest#*/}" || rest=""
+    [[ -n "$part" ]] || continue
+    p="$p/$part"
+    [[ -L "$p" ]] && return 0
+  done
+  return 1
+}
+
 # special_entries_under <root>  -- every entry anywhere under <root> that
 # is not a regular file or folder: a symlink, a FIFO, a socket, a device,
 # one NUL-separated full path per entry, in find's order. find -P, never
@@ -457,6 +472,58 @@ copy_out_of_sandbox() {
     else
       # A FIFO, socket, device, or something find won't name: listed, never
       # read (reading a FIFO would hang).
+      printf '%s\n' "$(safe_text "$rel")"
+    fi
+  done < <(find -P "$src" -mindepth 1 -print0)
+  return 0
+}
+
+# copy_into_sandbox <src> <dest>  -- copy a host <src> (regular file or
+# folder) into <dest> under a .staging.* folder the VM can't see, and
+# print every entry it skips, one per line, safe_text'ed.
+#
+# Host files are not VM-writable (validation guarantees that), so no
+# hard-link snapshot: cp -p preserves file modes (executable scripts stay
+# executable), timestamps and ownership; setuid/setgid bits are stripped
+# from each staged copy. Directory modes are not preserved. find -P never
+# follows links; symlinks, FIFOs, sockets, devices and .git paths are
+# skipped and listed. Unreadable files inside a folder are listed and
+# skipped; a single-file <src> that is unreadable is fatal. Returns 1
+# only when the copy itself couldn't be made.
+copy_into_sandbox() {
+  local src="$1" dest="$2" full rel
+  if [[ -f "$src" && ! -L "$src" ]]; then
+    [[ -r "$src" ]] || return 1
+    cp -p -- "$src" "$dest" || return 1
+    chmod u-s,g-s -- "$dest" 2>/dev/null || true
+    return 0
+  fi
+  [[ -d "$src" && ! -L "$src" ]] || return 1
+  mkdir -p -- "$dest" || return 1
+  while IFS= read -r -d '' full; do
+    rel="${full#"$src"/}"
+    if [[ "$rel" == .git/* || "$rel" == */.git/* ]]; then
+      continue
+    fi
+    if [[ "$rel" == .git || "$rel" == */.git ]]; then
+      printf '%s\n' "$(safe_text "$rel")"
+      continue
+    fi
+    if [[ -L "$full" ]]; then
+      printf '%s\n' "$(safe_text "$rel")"
+    elif [[ -d "$full" ]]; then
+      mkdir -p -- "$dest/$rel" || return 1
+    elif [[ -f "$full" ]]; then
+      if [[ ! -r "$full" ]]; then
+        printf '%s\n' "$(safe_text "$rel")"
+        continue
+      fi
+      if ! cp -p -- "$full" "$dest/$rel"; then
+        printf '%s\n' "$(safe_text "$rel")"
+        continue
+      fi
+      chmod u-s,g-s -- "$dest/$rel" 2>/dev/null || true
+    else
       printf '%s\n' "$(safe_text "$rel")"
     fi
   done < <(find -P "$src" -mindepth 1 -print0)

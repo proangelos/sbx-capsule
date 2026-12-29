@@ -172,7 +172,7 @@ test_destroy_leaves_only_the_archive() {
   OUT="$(cat "$FAKE_SBX_DIR/vms")"
   assert_not_contains "its VM removed" "$vm"
   OUT="$(ls -A "$TOOL/.archive/1")"
-  assert_eq "only the note is archived" "$OUT" "notes.md"
+  assert_eq "only the note (and the empty workspace-docs created by make new) is archived" "$OUT" $'notes.md\nworkspace-docs'
 }
 
 test_destroy_archives_workspace_docs() {
@@ -297,7 +297,7 @@ test_old_git_is_warned_about() {
   assert_contains "doctor notes it" "predates the upstream fix for CVE-2024-32465"
 }
 
-# make copy takes a file out of a sandbox into the git-ignored
+# make copy-out takes a file out of a sandbox into the git-ignored
 # .copies/<folder>/<timestamp>/, stops the sandbox's VM, and the copy
 # survives make destroy.
 test_copy_takes_a_file_out_and_survives_destroy() {
@@ -306,8 +306,8 @@ test_copy_takes_a_file_out_and_survives_destroy() {
   local vm
   vm="$(vm_name "$TOOL/1")"
   fake_vm "$vm" running claude "$TOOL/1" "$TOOL/1/.vscode:ro"
-  mk copy N=1 FROM=hello.txt YES=1
-  assert_ok "make copy"
+  mk copy-out N=1 FROM=hello.txt YES=1
+  assert_ok "make copy-out"
   local c
   c="$(find "$TOOL/.copies" -name hello.txt)"
   [[ $(wc -l <<< "$c") -eq 1 ]] || _fail "exactly one copy, got: $c"
@@ -321,4 +321,69 @@ test_copy_takes_a_file_out_and_survives_destroy() {
   mk destroy N=1
   assert_ok "make destroy"
   assert_exists "the copy survives the destroy" "$c"
+}
+
+test_new_creates_workspace_docs_imports_and_exports() {
+  mk new
+  assert_ok "make new"
+  assert_exists "workspace-docs/imports" "$TOOL/1/workspace-docs/imports"
+  assert_exists "workspace-docs/exports" "$TOOL/1/workspace-docs/exports"
+  OUT="$(cat "$TOOL/1/AGENTS.md")"
+  assert_contains "AGENTS.md tells the agent to put outbound files in exports" "workspace-docs/exports/"
+  assert_contains "AGENTS.md tells the agent to check imports first" "before searching the rest of the"
+  assert_contains "AGENTS.md names the imports folder" "workspace-docs/imports/"
+}
+
+test_copy_out_defaults_to_workspace_docs_export() {
+  mk new
+  echo "default export" > "$TOOL/1/workspace-docs/exports/note.md"
+  mk copy-out N=1 YES=1
+  assert_ok "bare make copy-out"
+  local c
+  c="$(find "$TOOL/.copies" -name note.md)"
+  [[ "$c" =~ ^$TOOL/\.copies/1/[0-9]{8}-[0-9]{6}/exports/note\.md$ ]] || _fail "default copy landed wrong: $c"
+}
+
+test_copy_out_refuses_empty_export_before_stopping_vm() {
+  mk new
+  local vm
+  vm="$(vm_name "$TOOL/1")"
+  fake_vm "$vm" running claude "$TOOL/1"
+  mk copy-out N=1 YES=1
+  assert_fails "empty default export"
+  assert_contains "empty warning" "is empty"
+  OUT="$(cat "$FAKE_SBX_DIR/vms")"
+  assert_contains "VM still running" "$vm"$'\t'"running"
+}
+
+test_copy_in_default_and_explicit_to() {
+  mk new
+  mkdir -p "$T/host-src"
+  echo "imported" > "$T/host-src/data.txt"
+  mk copy-in N=1 FROM="$T/host-src/data.txt" YES=1
+  assert_ok "copy-in default TO"
+  local c
+  c="$(find "$TOOL/1/workspace-docs/imports" -name data.txt)"
+  [[ "$c" =~ ^$TOOL/1/workspace-docs/imports/[0-9]{8}-[0-9]{6}/data\.txt$ ]] || _fail "default import landed wrong: $c"
+  assert_eq "content" "$(cat "$c")" "imported"
+  mk copy-in N=1 FROM="$T/host-src/data.txt" TO=custom/place YES=1
+  assert_ok "copy-in explicit TO"
+  [[ -n "$(find "$TOOL/1/custom/place" -name data.txt)" ]] || _fail "explicit TO import missing"
+}
+
+test_copy_in_preserves_executable_and_strips_setuid() {
+  mk new
+  mkdir -p "$T/host-src"
+  printf '#!/bin/sh\necho hi\n' > "$T/host-src/run.sh"
+  chmod 755 "$T/host-src/run.sh"
+  printf 'x' > "$T/host-src/suid"
+  chmod 4755 "$T/host-src/suid" 2>/dev/null || chmod 755 "$T/host-src/suid"
+  mk copy-in N=1 FROM="$T/host-src" YES=1
+  assert_ok "copy-in folder"
+  local d
+  d="$(find "$TOOL/1/workspace-docs/imports" -maxdepth 1 -type d -name '[0-9]*' | head -1)"
+  [[ -x "$d/host-src/run.sh" ]] || _fail "executable bit lost"
+  local mode
+  mode="$(stat -c %a "$d/host-src/suid" 2>/dev/null || echo 0)"
+  [[ "$mode" != 4755 && "$mode" != 6755 ]] || _fail "setuid/setgid bit survived ($mode)"
 }

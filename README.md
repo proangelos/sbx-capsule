@@ -209,7 +209,8 @@ make help
 | `make push` | Pushes each named clone's branch to its repo's `origin` from the host, without running git in the clone: fetches it out, shows the commits, asks, then pushes. To `PUSH_AS`, or `AS=<branch>` if the sandbox has none. Never force-pushes or pushes to a source branch. See [Pushing from the host](#pushing-from-the-host). |
 | `make export` | Takes each named clone's commits into a local branch in its source checkout, without pushing to origin and without running git in the clone: fetches the branch out, shows the commits, asks, then creates or fast-forwards the branch you name (`AS=<branch>`). Never force-fetches, never writes a repo's source branch, and refuses an `AS` that's checked out in a source checkout or one of its worktrees. A repo with no commits beyond its source branch is a note, not a question. See [Exporting to your source checkout](#exporting-to-your-source-checkout). |
 | `make fetch` | Fetches what's new on each clone's `origin` from the host, with your credentials, and leaves it in the sandbox as `.fetch-<repo>.bundle` for the agent to apply inside the VM. Never runs git in the clone, and the VM needs no network access. Every clone in the sandbox unless `REPO` names some. See [Fetching from the host](#fetching-from-the-host). |
-| `make copy` | Copies a file or folder out of a sandbox into the tool's gitignored `.copies/`, as a plain snapshot (commits move with `make export` or `make push`). `FROM` is relative to the sandbox's root: no `..`, no symlink, never a `.git`. Stops the sandbox's VM first (asking unless `YES=1`), refuses if another running VM can write the sandbox, never follows links, and skips -- listing -- symlinks, FIFOs, sockets, devices and the clones' `.git` folders; a big copy asks first unless `BIG=1`. If the VM is running again when the walk finishes, nothing is kept. See [Copying files out of a sandbox](#copying-files-out-of-a-sandbox). |
+| `make copy-out` | Copies a file or folder out of a sandbox into the tool's gitignored `.copies/`, as a plain snapshot (commits move with `make export` or `make push`). `FROM` defaults to `workspace-docs/exports` (created by `make new`); an empty indicated directory fails with a warning before any VM stop. `FROM` is relative to the sandbox's root: no `..`, no symlink, never a `.git`. Stops the sandbox's VM first (asking unless `YES=1`), refuses if another running VM can write the sandbox, never follows links, and skips -- listing -- symlinks, FIFOs, sockets, devices and the clones' `.git` folders; a big copy asks first unless `BIG=1`. If the VM is running again when the walk finishes, nothing is kept. See [Copying files out of a sandbox](#copying-files-out-of-a-sandbox). |
+| `make copy-in` | Copies a host file or folder into a sandbox, landing in `$TO/<YYYYmmdd-HHMMSS>/<basename of FROM>` (`TO` defaults to `workspace-docs/imports`, created by `make new`). `FROM` must not be a symlink or inside a sandbox folder or `.copies`. Stops the sandbox's VM first (asking unless `YES=1`) and re-checks it stayed stopped; never overwrites. See [Copying files into a sandbox](#copying-files-into-a-sandbox). |
 | `make destroy` | Stops the VM, checks the clones, then removes the VM, the clones and the generated files, and archives any notes. Refuses if any repo has uncommitted changes, stashes, unpushed commits (a detached HEAD's included), a rebase or merge in progress, or can't be read by git, unless `FORCE=1`. |
 | `make list` | Lists your sandboxes with their repos and the state of each one's VM (running, stopped, or none yet), plus any VMs left over from sandboxes that are gone. Shows only VMs this checkout made, never other `sbx` VMs on the machine. |
 | `make test` | For working on the tool itself: checks every script parses, runs `shellcheck` if installed, then the test suite in scratch copies with a fake `sbx`. Never touches your `.env`, sandboxes or VMs. See [CONTRIBUTING.md](CONTRIBUTING.md). |
@@ -640,7 +641,7 @@ source checkout or one of its worktrees. `YES=1` skips the question.
 A repo with no commits beyond its source branch gets a note instead of a
 question, and it names what to do next: ask the agent to commit, set
 `AGENT_INSTRUCTIONS` in `.env` for the next sandbox, or commit it yourself
-in `make code N=<n>` -- uncommitted files are `make copy`'s territory. Only
+in `make code N=<n>` -- uncommitted files are `make copy-out`'s territory. Only
 commits are exported, and the summary always ends with a reminder that
 uncommitted changes in the clone stay there.
 
@@ -691,15 +692,20 @@ bundles.
 
 Files the agent wrote or edited live in the sandbox's folder, untrusted on
 your host (the VM can write everything in it, `.git` included). **Use
-`make copy`** to bring a file or folder out, as a plain snapshot -- not a
+`make copy-out`** to bring a file or folder out, as a plain snapshot -- not a
 clone, and not a commit: commits move with `make export` or `make push`, a
 copy moves data.
 
 ```sh
-make copy N=3 FROM=notes/handoff.md     # one file
-make copy N=3 FROM=api/src              # a whole folder
-make copy N=3 FROM=api/src BIG=1 YES=1  # no questions (a terminal still sees the summary)
+make copy-out N=3                            # workspace-docs/exports (the default)
+make copy-out N=3 FROM=notes/handoff.md     # one file
+make copy-out N=3 FROM=api/src              # a whole folder
+make copy-out N=3 FROM=api/src BIG=1 YES=1  # no questions (a terminal still sees the summary)
 ```
+
+`make new` creates `workspace-docs/{imports,exports}` in every sandbox. Put
+export-bound docs in `workspace-docs/exports/`; an empty indicated directory
+fails with a warning and no VM is stopped.
 
 `FROM` is relative to the sandbox's root: no leading `/`, no `..`, and it
 must not cross a symlink or name a `.git` folder or a path inside one. The
@@ -709,7 +715,7 @@ The copy lands in the tool's own, gitignored `.copies/` folder --
 `.copies/<sandbox folder>/<YYYYmmdd-HHMMSS>/` -- where no VM can write, and
 it survives `make destroy`.
 
-Before anything is copied, `make copy` stops the sandbox's VM (asking first
+Before anything is copied, `make copy-out` stops the sandbox's VM (asking first
 when it's running, unless `YES=1`; the message tells you how to start the
 sandbox again with `make run N=<n>` or `make code N=<n>`), and refuses if
 any other running VM can write the sandbox. The copy is then built in a
@@ -723,6 +729,29 @@ trust decision is yours: files in the sandbox are untrusted, so inspect them
 before running anything you copied. And a copy doesn't save the sandbox's
 work: uncommitted changes in the clones still block `make destroy` unless
 `FORCE=1`.
+
+## Copying files into a sandbox
+
+```sh
+make copy-in N=3 FROM=./notes/handoff.md              # into workspace-docs/imports/<YYYYmmdd-HHMMSS>/handoff.md
+make copy-in N=3 FROM=./bundle TO=workspace-docs/imports YES=1
+```
+
+`FROM` is a host path (absolute, or relative to where you run `make` from);
+`TO` is a destination directory inside the sandbox (default
+`workspace-docs/imports`). The import lands in
+`$TO/<YYYYmmdd-HHMMSS>/<basename of FROM>` -- never overwriting an earlier
+import. Like `make copy-out`, it stops the VM first (asking unless `YES=1`)
+and refuses if another running VM can write the sandbox; it refuses a
+symlink `FROM`, a `FROM` inside a sandbox folder or under `.copies`, and a
+`TO` with `..`, a leading `/`, or a `.git` component. File modes are
+preserved (executable scripts stay executable; setuid/setgid bits are
+stripped), and symlinks, FIFOs, sockets, devices and `.git` paths inside a
+folder are skipped and listed. Imported files are host-trusted content the
+agent can read and run. The generated `AGENTS.md` instructs the agent to
+check `workspace-docs/imports/` (newest timestamp first) before searching
+the rest of the workspace, and to put files needing to be taken out in
+`workspace-docs/exports/`.
 
 ## Agent instructions: `AGENT_INSTRUCTIONS`
 

@@ -39,6 +39,25 @@ tool_path() {
   printf '%s/%s\n' "$TOOL_ROOT" "${p#./}"
 }
 
+# abs_path <path>  -- <path> made absolute against $PWD, with . and ..
+# normalised lexically only: no symlink resolution and no cd, so a
+# symlink in the path is left for has_symlink_component to refuse.
+abs_path() {
+  local p="$1" out="" part
+  [[ "$p" == /* ]] || p="$PWD/$p"
+  local -a parts=()
+  IFS='/' read -r -a parts <<< "$p"
+  local -a kept=()
+  for part in "${parts[@]}"; do
+    case "$part" in
+      ''|.) ;;
+      ..) ((${#kept[@]})) && kept=("${kept[@]:0:${#kept[@]}-1}") ;;
+      *) kept+=("$part") ;;
+    esac
+  done
+  if ((${#kept[@]})); then printf '/%s\n' "$(IFS=/; echo "${kept[*]}")"; else printf '/\n'; fi
+}
+
 # is_local_ref <ref>  -- true if a kit reference is a path on this machine:
 # absolute, ./ or ../, or a relative path that exists under TOOL_ROOT.
 # Anything else (dhi.io/pi:latest, a git URL) is for sbx to fetch.

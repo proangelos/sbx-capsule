@@ -163,7 +163,7 @@ test_export_with_nothing_to_export() {
   mk export N=1 REPO=api AS=review/x YES=1
   assert_ok "an export with nothing to export"
   assert_contains "the full note" \
-    "api: no commits on sandbox/1/api beyond main -- nothing to export. The agent may have left its work uncommitted: ask it to commit (or set AGENT_INSTRUCTIONS in .env), or commit it yourself in make code N=1. make copy takes uncommitted files."
+    "api: no commits on sandbox/1/api beyond main -- nothing to export. The agent may have left its work uncommitted: ask it to commit (or set AGENT_INSTRUCTIONS in .env), or commit it yourself in make code N=1. make copy-out takes uncommitted files."
   assert_eq "no branch in the source checkout" \
     "$(git -C "$SRC/api" rev-parse -q --verify refs/heads/review/x 2>/dev/null)" ""
   assert_missing "nothing recorded" "$TOOL/.state/1/exported"
@@ -191,31 +191,36 @@ test_export_refuses_git_without_no_write_fetch_head() {
   assert_eq "tree unchanged" "$(tree_state)" "$before"
 }
 
-# make copy's FROM checks all fire before anything is stopped or changed:
+# make copy-out's FROM checks all fire before anything is stopped or changed:
 # a missing FROM, an absolute path, a '..', a path that isn't there, and
 # the clone's .git.
 test_copy_refuses_bad_from() {
   mk new
   local before
   before="$(tree_state)"
-  mk copy N=1
-  assert_fails "no FROM"
-  assert_contains "says FROM is required" "FROM is required"
-  mk copy N=1 FROM=/etc/passwd
+  mk copy-out N=1
+  assert_fails "omitted FROM defaults to empty workspace-docs/exports"
+  assert_contains "empty default warns" "is empty"
+  rm -rf "$TOOL/1/workspace-docs/exports"
+  mk copy-out N=1
+  assert_fails "omitted FROM with no workspace-docs/exports"
+  assert_contains "names the missing default" "FROM doesn't exist in the sandbox"
+  mk copy-out N=1 FROM=/etc/passwd
   assert_fails "an absolute FROM"
   assert_contains "relative only" "FROM must be a path inside the sandbox"
-  mk copy N=1 FROM=../1
+  mk copy-out N=1 FROM=../1
   assert_fails "a FROM with .."
   assert_contains "no '..'" "FROM must be a path inside the sandbox"
-  mk copy N=1 FROM=docs/no-such-file
+  mk copy-out N=1 FROM=docs/no-such-file
   assert_fails "a FROM that isn't there"
   assert_contains "names it" "FROM doesn't exist in the sandbox"
-  mk copy N=1 FROM=api/.git
+  mk copy-out N=1 FROM=api/.git
   assert_fails "a clone's .git as FROM"
   assert_contains "says why" "FROM is a .git folder"
-  mk copy N=1 FROM=api/.git/objects
+  mk copy-out N=1 FROM=api/.git/objects
   assert_fails "inside a clone's .git"
   assert_contains "says why" "FROM is inside a .git folder"
+  mkdir -p "$TOOL/1/workspace-docs/exports"
   assert_eq "tree unchanged" "$(tree_state)" "$before"
 }
 
@@ -226,8 +231,8 @@ test_copy_refuses_when_a_vm_can_write_the_sandbox() {
   local before
   before="$(tree_state)"
   fake_vm other running shell "$TOOL/1"
-  mk copy N=1 FROM=README.md YES=1
-  assert_fails "make copy"
+  mk copy-out N=1 FROM=README.md YES=1
+  assert_fails "make copy-out"
   assert_contains "names the other VM" "can write its folder"
   assert_contains "says how to fix it" "sbx stop"
   assert_eq "tree unchanged" "$(tree_state)" "$before"
@@ -240,8 +245,8 @@ test_copy_refuses_a_symlinked_copies_folder() {
   ln -s "$TOOL/1" "$TOOL/.copies"
   local before
   before="$(tree_state)"
-  mk copy N=1 FROM=README.md YES=1
-  assert_fails "make copy"
+  mk copy-out N=1 FROM=README.md YES=1
+  assert_fails "make copy-out"
   assert_contains "says it's a symlink" "is a symlink"
   assert_eq "tree unchanged" "$(tree_state)" "$before"
 }
@@ -251,14 +256,14 @@ test_copy_refuses_a_symlinked_copies_folder() {
 test_copy_big_without_a_terminal_says_so_and_stops() {
   mk new
   local i
-  # A terminal attached would make copy.sh ask in it; the test can't answer.
+  # A terminal attached would make copy-out.sh ask in it; the test can't answer.
   [[ -t 0 ]] && { : < /dev/tty; } 2>/dev/null && return 0
   mkdir -p "$TOOL/1/big"
   for i in {1..5001}; do : > "$TOOL/1/big/f$i"; done
   local before
   before="$(tree_state)"
-  mk copy N=1 FROM=big YES=1
-  assert_fails "make copy with no terminal to ask in"
+  mk copy-out N=1 FROM=big YES=1
+  assert_fails "make copy-out with no terminal to ask in"
   assert_contains "shows the totals" "5001 files"
   assert_contains "says why" "no terminal to confirm in -- run it in one, or add BIG=1"
   assert_eq "tree unchanged" "$(tree_state)" "$before"
@@ -266,13 +271,55 @@ test_copy_big_without_a_terminal_says_so_and_stops() {
 
 test_copy_byte_total_sums_all_wc_runs() {
   mk new
-  # A terminal attached would make copy.sh ask in it; the test can't answer.
+  # A terminal attached would make copy-out.sh ask in it; the test can't answer.
   [[ -t 0 ]] && { : < /dev/tty; } 2>/dev/null && return 0
   local i name
   name="$(printf 'a%.0s' {1..200})"   # long names force find into several wc runs
   mkdir -p "$TOOL/1/many"
   for i in {1..20000}; do printf x > "$TOOL/1/many/${name}$i"; done
-  mk copy N=1 FROM=many YES=1
+  mk copy-out N=1 FROM=many YES=1
   assert_fails "the 5000-file gate trips, with no terminal to ask in"
   assert_contains "the byte total is the sum over all files, not the last wc run" "20000 files, 19.5K in total"
+}
+
+test_copy_in_refuses_bad_from_and_to() {
+  mk new
+  mk copy-in N=1 YES=1
+  assert_fails "missing FROM"
+  mk copy-in N=1 FROM=/no/such/host/file YES=1
+  assert_fails "missing host FROM"
+  echo x > "$TOOL/1/hello.txt"
+  mk copy-in N=1 FROM="$TOOL/1/hello.txt" YES=1
+  assert_fails "FROM inside a sandbox"
+  mkdir -p "$TOOL/.copies/1"
+  echo x > "$TOOL/.copies/1/inside.txt"
+  mk copy-in N=1 FROM="$TOOL/.copies/1/inside.txt" YES=1
+  assert_fails "FROM under .copies"
+  mk copy-in N=1 FROM="$TOOL/.copies" YES=1
+  assert_fails "FROM naming .copies itself"
+  echo x > "$T/host-file.txt"
+  mk copy-in N=1 FROM="$T/host-file.txt" TO=../escape YES=1
+  assert_fails "TO with .."
+  mk copy-in N=1 FROM="$T/host-file.txt" TO=/absolute YES=1
+  assert_fails "absolute TO"
+  mk copy-in N=1 FROM="$T/host-file.txt" TO=. YES=1
+  assert_fails "TO=."
+  mk copy-in N=1 FROM="$T/host-file.txt" TO=.git YES=1
+  assert_fails "TO=.git"
+  ln -s "$T/host-file.txt" "$T/link.txt"
+  mk copy-in N=1 FROM="$T/link.txt" YES=1
+  assert_fails "symlink FROM"
+  mk copy-in N=1 FROM=/ YES=1
+  assert_fails "FROM=/"
+}
+
+test_copy_in_refuses_to_existing_as_file_or_symlink() {
+  mk new
+  echo x > "$T/host-file.txt"
+  echo blocker > "$TOOL/1/blocker"
+  mk copy-in N=1 FROM="$T/host-file.txt" TO=blocker YES=1
+  assert_fails "TO is an existing file"
+  ln -s "$TOOL/1/workspace-docs" "$TOOL/1/linkdir"
+  mk copy-in N=1 FROM="$T/host-file.txt" TO=linkdir YES=1
+  assert_fails "TO crosses a symlink"
 }

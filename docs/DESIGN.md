@@ -344,7 +344,7 @@ have is an error, never a force fetch.
 The staging repo borrows the source checkout's objects
 (`objects/info/alternates`), so the fetch in copies only what the checkout
 lacks, and a repo with no commits beyond its source branch gets a note --
-with what to do next, from `AGENT_INSTRUCTIONS` to `make copy` -- not a
+with what to do next, from `AGENT_INSTRUCTIONS` to `make copy-out` -- not a
 question. The exported commit is recorded in `.state/<sandbox>/exported`,
 next to `make push`'s `pushed` record, so `make destroy` counts it as
 saved.
@@ -386,7 +386,7 @@ are fixed when a VM is created.
 
 ## Copying files out: stop the VM, walk, re-check
 
-`make copy` moves a file or folder out of a sandbox as a plain snapshot. The
+`make copy-out` moves a file or folder out of a sandbox as a plain snapshot. The
 sandbox folder is untrusted, so the copy must not give the VM any say in
 what lands where, or let it edit what you're copying while it's copied:
 

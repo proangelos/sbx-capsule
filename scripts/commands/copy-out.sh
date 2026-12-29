@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# copy -- take a file or folder out of a sandbox, without the VM's help.
+# copy-out -- take a file or folder out of a sandbox, without the VM's help.
 #
-# Usage: scripts/commands/copy.sh <n> <FROM> [BIG] [YES]
-#   (or: make copy N=<n> FROM=<path> [BIG=1] [YES=1])
+# Usage: scripts/commands/copy-out.sh <n> [FROM] [BIG] [YES]
+#   (or: make copy-out N=<n> [FROM=<path>] [BIG=1] [YES=1])
 #   FROM   the file or folder to copy, relative to the sandbox's root (its own
 #          folder): FROM=docs, FROM=api/src. Not a path on the host, and not a
-#          clone's branch.
+#          clone's branch. Defaults to workspace-docs/exports; an empty
+#          indicated directory fails with a warning before any VM stop.
 #   BIG=1  skip the "this is big" question (over 5,000 files or 500 MB).
 #   YES=1  don't ask before stopping the sandbox's VM (needed without a
 #          terminal). It does not skip the big question.
@@ -25,58 +26,17 @@ set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/all.sh"
 
-# FROM, BIG and YES may come positionally (scripts/commands/copy.sh N FROM BIG YES)
-# or through the environment (make copy exports every TARGET_VARS variable).
-n="${1:-}" FROM="${2:-${FROM:-}}" BIG="${3:-${BIG:-}}" YES="${4:-${YES:-}}"
-[[ -n "$n" && -n "$FROM" ]] || die "usage: make copy N=<sandbox number> FROM=<path in the sandbox> [BIG=1] [YES=1]"
+# FROM, BIG and YES may come positionally (scripts/commands/copy-out.sh N FROM BIG YES)
+# or through the environment (make copy-out exports every TARGET_VARS variable).
+n="${1:-}" FROM="${2:-${FROM:-workspace-docs/exports}}" BIG="${3:-${BIG:-}}" YES="${4:-${YES:-}}"
+[[ -n "$n" ]] || die "usage: make copy-out N=<sandbox number> [FROM=<path in the sandbox>] [BIG=1] [YES=1]"
 validate_config
 sandbox_dir="$(find_sandbox_dir "$n")"
-
-# vm_status_of <sandbox_dir>  -- prints the status of the sandbox's own VM,
-# empty when it has none. Dies if sbx can't be asked (a missing answer must
-# not read as "no VM").
-vm_status_of() {
-  local dir="$1" name rc=0 vms
-  name="$(sandbox_vm "$dir")" || rc=$?
-  if (( rc == 2 )); then
-    die "couldn't ask sbx for this sandbox's VM -- check sbx works (sbx diagnose), then try again"
-  fi
-  if [[ -n "$name" ]]; then
-    vms="$(tool_vms)" || die "couldn't ask sbx for the VM list -- check sbx works (sbx diagnose), then try again"
-    awk -F'\t' -v name="$name" '$1 == name { print $2; exit }' <<< "$vms"
-  fi
-}
-
-# human_bytes <n>  -- <n> bytes as a short size (512B, 1.2K, 3.4M, 4.5G).
-human_bytes() {
-  local b="$1"
-  if (( b >= 1073741824 )); then
-    awk -v b="$b" 'BEGIN { printf "%.1fG", b / 1073741824 }'
-  elif (( b >= 1048576 )); then
-    awk -v b="$b" 'BEGIN { printf "%.1fM", b / 1048576 }'
-  elif (( b >= 1024 )); then
-    awk -v b="$b" 'BEGIN { printf "%.1fK", b / 1024 }'
-  else
-    printf '%dB' "$b"
-  fi
-}
-
-# file_stats <path>  -- "<count> <bytes>" for the regular files under <path>,
-# find -P so a symlinked folder's contents aren't counted.
-file_stats() {
-  local p="$1" c s
-  # wc pads piped counts with spaces on macOS; strip them so the guard below sees a bare number.
-  c="$( { find -P "$p" -type f -print0 2> /dev/null || true; } | tr -cd '\0' | wc -c | tr -d '[:space:]' )"
-  s="$( { find -P "$p" -type f -exec wc -c {} + 2> /dev/null || true; } | awk '$2 == "total" { next } { s += $1 } END { print s + 0 }' )"
-  [[ "$c" =~ ^[0-9]+$ ]] || c=0
-  [[ "$s" =~ ^[0-9]+$ ]] || s=0
-  printf '%s %s' "$c" "$s"
-}
 
 # --- validate everything first, then act ---------------------------------
 # FROM is relative to the sandbox's root; "docs/" and "docs" mean the same.
 while [[ "$FROM" == */ ]]; do FROM="${FROM%/}"; done
-[[ -n "$FROM" ]] || die "usage: make copy N=<sandbox number> FROM=<path in the sandbox> [BIG=1] [YES=1]"
+[[ -n "$FROM" ]] || die "usage: make copy-out N=<sandbox number> [FROM=<path in the sandbox>] [BIG=1] [YES=1]"
 src="$sandbox_dir/$FROM"
 
 PROBLEMS=()
@@ -88,9 +48,9 @@ if [[ "$FROM" == /* || $dotdot -eq 1 ]]; then
   PROBLEMS+=("FROM must be a path inside the sandbox, relative to its root -- no leading '/' and no '..' (got: $(safe_text "$FROM"))")
 fi
 if [[ "$FROM" == .git || "$FROM" == */.git ]]; then
-  PROBLEMS+=("FROM is a .git folder -- commits move with make export or make push, not make copy")
+  PROBLEMS+=("FROM is a .git folder -- commits move with make export or make push, not make copy-out")
 elif [[ "$FROM" == .git/* || "$FROM" == */.git/* ]]; then
-  PROBLEMS+=("FROM is inside a .git folder -- commits move with make export or make push, not make copy")
+  PROBLEMS+=("FROM is inside a .git folder -- commits move with make export or make push, not make copy-out")
 fi
 if [[ "$FROM" != /* && $dotdot -eq 0 ]]; then
   if has_symlink_under "$sandbox_dir" "$FROM"; then
@@ -117,6 +77,18 @@ fi
 vscode_dir_problems "$sandbox_dir"
 
 report_problems "can't copy from sandbox $n:"
+
+# An empty indicated directory (default or explicit FROM) fails with a
+# warning, before the size prompt and before any VM is stopped. Only the
+# already-validated $src is used; a directory with zero regular files
+# under it (only empty subdirectories, symlinks or a .git) counts as empty.
+if [[ -d "$src" && ! -L "$src" ]]; then
+  read -r _empty_count _empty_bytes < <(file_stats "$src") || true
+  if [[ "${_empty_count:-0}" == "0" ]]; then
+    echo "warning: $FROM is empty -- nothing was copied and the VM was not stopped." >&2
+    exit 1
+  fi
+fi
 
 # --- the size question, before the VM is stopped -------------------------
 read -r count bytes < <(file_stats "$src") || true
@@ -165,7 +137,7 @@ fi
 # --- quiesce, copy, recheck, and move into place --------------------------
 quiesce_sandbox "$sandbox_dir"
 if has_symlink_under "$sandbox_dir" "$FROM"; then
-  die "a symlink appeared under FROM while the copy was getting ready -- nothing was changed; run make copy again"
+  die "a symlink appeared under FROM while the copy was getting ready -- nothing was changed; run make copy-out again"
 fi
 staging="$(new_staging_dir "$SANDBOX_ROOT")"
 trap 'rm -rf -- "$staging"' EXIT

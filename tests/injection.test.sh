@@ -240,7 +240,7 @@ test_make_variables_are_not_shell_code() {
     mk add N=1 REPO="$v"
     mk push N=1 REPO=api AS="$v"
     mk export N=1 REPO=api AS="$v"
-    mk copy N=1 FROM="$v"
+    mk copy-out N=1 FROM="$v"
     mk new WITH="$v" TITLE="$v" PUSH_AS="$v"
     mk run N=1 ARGS="$v"
     mk new AGENT="$v"
@@ -335,7 +335,7 @@ test_move_into_sandbox_never_follows_a_planted_symlink_without_gnu_mv() {
   assert_exists "control: plain mv follows the symlink" "$host/README.md"
 }
 
-# make copy and hostile names in FROM: a name that is shell code, with an
+# make copy-out and hostile names in FROM: a name that is shell code, with an
 # escape sequence in it, must be refused as a path, listed safely, and never
 # run or printed raw.
 test_copy_prints_hostile_names_safely() {
@@ -345,8 +345,8 @@ test_copy_prints_hostile_names_safely() {
   # the name were ever executed, PWNED would appear there.
   local name="x; touch PWNED; "$'\e[31m'
   echo "data" > "$TOOL/1/$name"
-  mk copy N=1 FROM="$name" YES=1
-  assert_ok "make copy"
+  mk copy-out N=1 FROM="$name" YES=1
+  assert_ok "make copy-out"
   [[ ! -e "$TOOL/PWNED" ]] || fail "the hostile name was executed (touch PWNED ran)"
   assert_not_contains "no raw escape sequence in the output" $'\e[31m'
 }
@@ -362,13 +362,13 @@ test_copy_refuses_a_symlink_component_in_from() {
   ln -s "$host/secret" "$TOOL/1/filelink"
   # Control: the links are live -- plain cat reads the host file through them.
   assert_eq "control: the links read the host file" "$(cat "$TOOL/1/filelink")" "a host file"
-  mk copy N=1 FROM=dirlink YES=1
+  mk copy-out N=1 FROM=dirlink YES=1
   assert_fails "FROM that is a symlink"
   assert_contains "says why" "FROM crosses a symlink"
-  mk copy N=1 FROM=dirlink/secret YES=1
+  mk copy-out N=1 FROM=dirlink/secret YES=1
   assert_fails "FROM through a symlink"
   assert_contains "says why" "FROM crosses a symlink"
-  mk copy N=1 FROM=filelink YES=1
+  mk copy-out N=1 FROM=filelink YES=1
   assert_fails "FROM that is a file link"
   assert_contains "says why" "FROM crosses a symlink"
   assert_missing "nothing was copied" "$TOOL/.copies"
@@ -383,8 +383,8 @@ test_copy_skips_a_nested_symlink() {
   echo "a host file" > "$host/secret"
   ln -s "$host/secret" "$TOOL/1/docs/link"
   echo "real" > "$TOOL/1/docs/real.txt"
-  mk copy N=1 FROM=docs YES=1
-  assert_ok "make copy"
+  mk copy-out N=1 FROM=docs YES=1
+  assert_ok "make copy-out"
   assert_contains "the link is listed" "link"
   assert_eq "the link itself isn't in the copy" "$(find "$TOOL/.copies" -name link)" ""
   assert_eq "the real file is" "$(cat "$TOOL/.copies/1/"*/docs/real.txt)" "real"
@@ -399,8 +399,8 @@ test_copy_skips_a_nested_fifo_without_hanging() {
   mkdir -p "$TOOL/1/docs"
   mkfifo "$TOOL/1/docs/pipe"
   echo "real" > "$TOOL/1/docs/real.txt"
-  mk copy N=1 FROM=docs YES=1
-  assert_ok "make copy (no hang)"
+  mk copy-out N=1 FROM=docs YES=1
+  assert_ok "make copy-out (no hang)"
   assert_contains "the FIFO is listed" "pipe"
   assert_missing "the FIFO isn't in the copy" "$TOOL/.copies/1/"*/docs/pipe
   assert_exists "the real file is" "$TOOL/.copies/1/"*/docs/real.txt
@@ -414,8 +414,8 @@ test_copy_never_copies_a_nested_git_folder() {
   echo "x" > "$TOOL/1/docs/.git/config"
   echo "x" > "$TOOL/1/docs/.git/hooks/pre-commit"
   echo "real" > "$TOOL/1/docs/real.txt"
-  mk copy N=1 FROM=docs YES=1
-  assert_ok "make copy"
+  mk copy-out N=1 FROM=docs YES=1
+  assert_ok "make copy-out"
   assert_contains "the .git folder is listed" ".git"
   assert_missing "no .git in the copy" "$TOOL/.copies/1/"*/docs/.git
   assert_missing "not even its contents" "$TOOL/.copies/1/"*/docs/.git/hooks/pre-commit
@@ -430,14 +430,14 @@ test_copy_skips_an_unreadable_file_and_lists_it() {
   echo "secret" > "$TOOL/1/docs/locked"
   chmod 000 "$TOOL/1/docs/locked"
   echo "real" > "$TOOL/1/docs/real.txt"
-  mk copy N=1 FROM=docs YES=1
-  assert_ok "make copy (a refused read is listed, not fatal)"
+  mk copy-out N=1 FROM=docs YES=1
+  assert_ok "make copy-out (a refused read is listed, not fatal)"
   assert_contains "the file is listed" "locked"
   assert_missing "the unreadable file isn't in the copy" "$TOOL/.copies/1/"*/docs/locked
   assert_exists "the rest is" "$TOOL/.copies/1/"*/docs/real.txt
   local before after
   before="$(find "$TOOL/.copies/1" -mindepth 1 -maxdepth 1 -type d | wc -l)"
-  mk copy N=1 FROM=docs/locked YES=1
+  mk copy-out N=1 FROM=docs/locked YES=1
   assert_fails "a single unreadable file copies nothing"
   assert_contains "says why" "couldn't be read"
   after="$(find "$TOOL/.copies/1" -mindepth 1 -maxdepth 1 -type d | wc -l)"
@@ -447,8 +447,8 @@ test_copy_skips_an_unreadable_file_and_lists_it() {
 test_copy_of_a_single_file_is_a_snapshot() {
   mk new
   echo "v1" > "$TOOL/1/report.md"
-  mk copy N=1 FROM=report.md YES=1
-  assert_ok "make copy"
+  mk copy-out N=1 FROM=report.md YES=1
+  assert_ok "make copy-out"
   echo "v2" >> "$TOOL/1/report.md"
   OUT="$(cat "$TOOL/.copies/1/"*/report.md)"
   assert_eq "an in-place edit after the copy doesn't change it" "v1" "$OUT"
