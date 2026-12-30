@@ -234,6 +234,81 @@ vm_create_args() {
   return 0
 }
 
+# check_sandbox_vm <sandbox_dir> <n>  -- the pre-flight phase shared by
+# make code and make ssh: check_agent_config, check_host_exposure,
+# choose_agent, then sandbox_vm's rc handling (2 = sbx unresponsive,
+# 1 = no VM yet: the would-be name must be free and the sandbox's .vscode
+# folder usable), and the CLI_AGENT mismatch check for an existing VM.
+# Appends to PROBLEMS and creates nothing. Sets SANDBOX_VM_RC (sandbox_vm's
+# rc: 0 existing, 1 none yet, 2 unresponsive) and SANDBOX_VM_NAME (the
+# existing name, or the would-be name when rc is 1). The existing-VM
+# vm_has_vscode_mount check is VS Code-only and stays in code.sh.
+check_sandbox_vm() {
+  local dir="$1" n="$2" cmd="${3:-code}" rc=0 out
+  SANDBOX_VM_RC="" SANDBOX_VM_NAME=""
+  check_agent_config
+  check_host_exposure
+  choose_agent "$dir" || true
+  out="$(sandbox_vm "$dir")" || rc=$?
+  if (( rc == 2 )); then
+    PROBLEMS+=("couldn't ask sbx for sandbox $n's VM -- check sbx works: sbx diagnose")
+  elif (( rc == 1 )); then
+    SANDBOX_VM_NAME="$(sbx_name "$dir")"
+    sbx_exists "$SANDBOX_VM_NAME" \
+      && PROBLEMS+=("an sbx VM named $SANDBOX_VM_NAME already exists but doesn't mount $dir, so it isn't this sandbox's (made by hand?) -- look at it with sbx ls, and remove it if it's not needed: sbx rm $SANDBOX_VM_NAME")
+    vscode_dir_problems "$dir"
+  else
+    SANDBOX_VM_NAME="$out"
+  fi
+  # A VM keeps the agent it was created with, so naming another needs a new one.
+  if (( rc == 0 )) && [[ -n "${CLI_AGENT:-}" && "$CLI_AGENT" != "${SANDBOX_AGENT:-$AGENT}" ]]; then
+    PROBLEMS+=("sandbox $n's VM runs $(safe_text "${SANDBOX_AGENT:-$AGENT}"), and a VM keeps the agent it was created with. To switch to $(safe_text "$CLI_AGENT"): make run N=$n AGENT=$(safe_text "$CLI_AGENT") FRESH=1, then make $cmd N=$n again")
+  fi
+  SANDBOX_VM_RC=$rc
+  return 0
+}
+
+# create_sandbox_vm <sandbox_dir> <n> [suffix]  -- the creation phase
+# shared by make code and make ssh, called only when check_sandbox_vm
+# left SANDBOX_VM_RC=1 and PROBLEMS empty: validate_config, re-choose
+# the agent, vm_create_args, save_agent (when CLI_AGENT is set) and
+# save_profile_sum, then `sbx create` (not `sbx run`, so no agent
+# attaches) and the built-in-agent and .vscode-mount verification.
+# The caller prints its own wording via the optional suffix, appended
+# to "Creating <name> (<agent>) on <dir>". Sets SANDBOX_VM_NAME to the
+# created name (already the would-be name from check_sandbox_vm).
+create_sandbox_vm() {
+  local dir="$1" n="$2" suffix="${3:-}" cmd="${4:-code}" sbx_agent created_agent
+  validate_config warn
+  # validate_config resolved .env's AGENT (check_agent_config); the sandbox's
+  # own may differ, and passed the checks above.
+  PROBLEMS=()
+  choose_agent "$dir" || true
+  vm_create_args "$dir" || die "couldn't write $dir/.vscode/settings.json"
+  sbx_agent="$RUN_AGENT"
+  is_kit_ref "$sbx_agent" && is_local_ref "$sbx_agent" && sbx_agent="$(tool_path "$sbx_agent")"
+  # AGENT= on the command line becomes the sandbox's own agent (as for make
+  # run): the VM it names is what make run would create.
+  [[ -n "${CLI_AGENT:-}" ]] && save_agent "$dir" "$CLI_AGENT"
+  save_profile_sum "$dir"
+  [[ -z "$RUN_CREDENTIALS" ]] \
+    || echo "note: profile $RUN_PROFILE uses these sbx secrets: $RUN_CREDENTIALS. Set any that are missing on the host: sbx secret set <name> (the VM only sees a placeholder)"
+  echo "Creating ${C_BOLD}$SANDBOX_VM_NAME${C_RESET} ($(run_agent_label)) on $dir${suffix:+ $suffix}"
+  sbx create --name "$SANDBOX_VM_NAME" ${CREATE_ARGV[@]+"${CREATE_ARGV[@]}"} "$sbx_agent" "${VM_WORKSPACES[@]}" >/dev/null \
+    || die "couldn't create $SANDBOX_VM_NAME -- check sbx works (sbx diagnose), then try again"
+  # The VM must have the agent make run would give it, and the read-only
+  # .vscode mount, or the agent could later rewrite the settings. Only a
+  # built-in name can be compared: what sbx reports for a VM made from a kit
+  # is the kit reference, not a built-in.
+  created_agent="$(sbx_agent_of "$SANDBOX_VM_NAME")"
+  if [[ -n "$created_agent" ]] && is_builtin_agent "$created_agent" && [[ "$created_agent" != "$sbx_agent" ]]; then
+    die "$SANDBOX_VM_NAME was created with $created_agent, not $(run_agent_label) -- remove it (sbx rm $SANDBOX_VM_NAME) and run make $cmd N=$n again"
+  fi
+  vm_has_vscode_mount "$dir" "$SANDBOX_VM_NAME" \
+    || die "$SANDBOX_VM_NAME doesn't mount the sandbox's .vscode read-only -- remove it (sbx rm $SANDBOX_VM_NAME), then run make $cmd N=$n again"
+  return 0
+}
+
 # The agents sbx has built in (`sbx run --help`, v0.50.1 and v0.51.0). AGENT may also be
 # an sbx kit reference instead -- see is_kit_ref.
 SBX_AGENTS=(claude codex copilot cursor devin docker-agent droid gemini kiro opencode shell)
