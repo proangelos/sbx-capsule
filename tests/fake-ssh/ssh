@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# A stand-in for `ssh`, put first on PATH by the tests (tests/lib.sh), so
+# `make ssh` and check_sbx_ssh can be tested without a real VM or SSH
+# config. It answers from a state folder, FAKE_SSH_DIR:
+#
+#   variant  the config `ssh -G` reports (default "good"): good,
+#            nopc (no ProxyCommand), forwardagent (ForwardAgent yes),
+#            ask (StrictHostKeyChecking ask), devnull
+#            (UserKnownHostsFile /dev/null), chained (ProxyCommand
+#            "sbx ssh proxy %n && echo pwned"), trailing (ProxyCommand
+#            with a trailing space).
+#   calls    every real (non -G) invocation is appended here, one per
+#            line, as "$*" (so `ssh -- -dash.sbx` is recorded verbatim).
+#
+# `ssh -G <host>` only resolves config; it connects to nothing, and it
+# answers for any host (check_sbx_ssh probes a dummy one).
+set -euo pipefail
+
+dir="${FAKE_SSH_DIR:?FAKE_SSH_DIR not set}"
+variant="$(cat "$dir/variant" 2>/dev/null || true)"
+variant="${variant:-good}"
+
+if [[ "${1:-}" == -G ]]; then
+  case "$variant" in
+    nopc) ;;
+    chained) echo 'proxycommand sbx ssh proxy %n && echo pwned' ;;
+    trailing) echo 'proxycommand sbx ssh proxy %n ' ;;
+    *) echo 'proxycommand sbx ssh proxy %n' ;;
+  esac
+  case "$variant" in
+    forwardagent) echo 'forwardagent yes' ;;
+    *) echo 'forwardagent no' ;;
+  esac
+  case "$variant" in
+    ask) echo 'stricthostkeychecking ask' ;;
+    *) echo 'stricthostkeychecking true' ;;
+  esac
+  case "$variant" in
+    devnull) echo 'userknownhostsfile /dev/null' ;;
+    *) echo 'userknownhostsfile ~/.ssh/known_hosts' ;;
+  esac
+  exit 0
+fi
+
+printf '%s\n' "$*" >> "$dir/calls"
+exit 0

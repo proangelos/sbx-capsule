@@ -34,6 +34,7 @@ scripts/
 │   ├── add.sh           make add: clone more repos into a sandbox, record them in its README
 │   ├── run.sh           make run: create or reattach the sandbox's sbx VM
 │   ├── code.sh          make code: open a sandbox in VS Code running inside its VM (Remote-SSH to <vm>.sbx)
+│   ├── ssh.sh           make ssh: SSH into a sandbox's VM in this terminal (creates the VM if needed)
 │   ├── stop.sh          make stop: stop a sandbox's sbx VM (or all of this checkout's), keeping its state
 │   ├── prune.sh         make prune: remove this checkout's VMs whose sandbox folder is gone
 │   ├── list.sh          make list: sandboxes, their repos and VM state, plus leftover VMs

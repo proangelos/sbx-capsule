@@ -24,7 +24,7 @@ export $(TARGET_VARS)
 CLI_AGENT := $(if $(filter command line,$(origin AGENT)),$(value AGENT))
 export CLI_AGENT
 
-.PHONY: help init doctor new list run code stop prune add fetch push export copy-out copy-in destroy test
+.PHONY: help init doctor new list run code ssh stop prune add fetch push export copy-out copy-in destroy test
 .DEFAULT_GOAL := help
 
 help: ## Show this help
@@ -74,6 +74,13 @@ run: ## Start or reattach the agent in a sandbox's Docker Sandbox VM (make run N
 code: ## Open a sandbox in VS Code running inside its VM (make code N=<n>)
 	@test -n "$$N" || { echo "usage: make code N=<sandbox number>" >&2; exit 1; }
 	@"$(CMD)/code.sh" "$$N"
+
+# SSH into the sandbox's VM in this terminal (creates the VM if needed,
+# starts a stopped one). AGENT= on a fresh sandbox names its agent, as for
+# make code. Needs a terminal; no ARGS= handling.
+ssh: ## SSH into a sandbox's VM in this terminal (make ssh N=<n>)
+	@test -n "$$N" || { echo "usage: make ssh N=<sandbox number>" >&2; exit 1; }
+	@"$(CMD)/ssh.sh" "$$N"
 
 # A stopped VM keeps its state; make run N=3 starts it again.
 # make stop N=3                     stop that sandbox's VM
@@ -139,8 +146,8 @@ destroy: ## Tear down a sandbox, its clones and its VM (make destroy N=<n> [FORC
 # fake sbx -- your .env, sandboxes and VMs are never touched.
 # make test TEST_FILTER=push                           only tests whose names contain "push"
 test: ## Run the tool's own checks and tests (for contributors; needs no sbx)
-	@cd "$(SANDBOX_ROOT)" && for f in scripts/*/*.sh tests/*.sh tests/fake-sbx/sbx; do bash -n "$$f" || exit 1; done
+	@cd "$(SANDBOX_ROOT)" && for f in scripts/*/*.sh tests/*.sh tests/fake-sbx/sbx tests/fake-ssh/ssh; do bash -n "$$f" || exit 1; done
 	@cd "$(SANDBOX_ROOT)" && if command -v shellcheck >/dev/null 2>&1; then \
-	  shellcheck -x scripts/*/*.sh tests/*.sh tests/fake-sbx/sbx; \
+	  shellcheck -x scripts/*/*.sh tests/*.sh tests/fake-sbx/sbx tests/fake-ssh/ssh; \
 	else echo "shellcheck isn't installed; skipped"; fi
 	@"$(SANDBOX_ROOT)/tests/run.sh"

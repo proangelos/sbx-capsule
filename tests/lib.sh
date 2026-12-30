@@ -86,6 +86,37 @@ mk() {
   return 0
 }
 
+# mk_tty <make args>...  -- like mk, but under a pseudo-terminal, so
+# stdin and stdout are both TTYs (make ssh refuses without one). Uses
+# socat to allocate the pty; falls back to plain mk (which the TTY check
+# then refuses) when socat isn't installed. The child's exit code is
+# recorded by the generated wrapper, since socat reports its own status.
+mk_tty() {
+  local rcfile="$T/tty-rc" cmdfile="$T/tty-cmd.sh" out="$T/tty-out" err="$T/tty-err" a
+  rm -f -- "$rcfile" "$out" "$err"
+  {
+    printf '#!/usr/bin/env bash\n'
+    printf 'make --no-print-directory -C %q' "$TOOL"
+    for a in "$@"; do printf ' %q' "$a"; done
+    printf '\n'
+    printf "printf '%%s' \"\$?\" > %q\n" "$rcfile"
+  } > "$cmdfile"
+  chmod +x "$cmdfile"
+  if command -v socat >/dev/null 2>&1; then
+    RC=0
+    bounded "$TEST_CMD_TIMEOUT" socat "OPEN:$out,creat,trunc" "EXEC:$cmdfile,pty,setsid,sane" < /dev/null > /dev/null 2>"$err" || RC=$?
+    if [[ -f "$rcfile" ]]; then
+      RC="$(cat "$rcfile")"
+    fi
+    OUT="$(cat "$out" 2>/dev/null || true)"
+    [[ -s "$err" ]] && OUT+=$'\n'"$(cat "$err")"
+    (( RC == 124 )) && OUT+=$'\n'"[timed out after ${TEST_CMD_TIMEOUT}s]"
+    return 0
+  fi
+  mk "$@"
+  return 0
+}
+
 # in_tool <command>...  -- a command run from the scratch copy, time-limited,
 # with OUT and RC like mk. For calling the scripts' helpers directly.
 in_tool() {
@@ -125,6 +156,9 @@ make_scratch() {
   export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
   export FAKE_SBX_DIR="$T/sbx"
   ln -s "$TESTS_DIR/fake-sbx/sbx" "$T/bin/sbx"
+  mkdir -p "$T/ssh"
+  export FAKE_SSH_DIR="$T/ssh"
+  ln -s "$TESTS_DIR/fake-ssh/ssh" "$T/bin/ssh"
   export PATH="$T/bin:$PATH"
   unset NO_COLOR
   export NO_COLOR=1
