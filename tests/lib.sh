@@ -88,11 +88,16 @@ mk() {
 
 # mk_tty <make args>...  -- like mk, but under a pseudo-terminal, so
 # stdin and stdout are both TTYs (make ssh refuses without one). Uses
-# socat to allocate the pty; falls back to plain mk (which the TTY check
-# then refuses) when socat isn't installed. The child's exit code is
-# recorded by the generated wrapper, since socat reports its own status.
+# socat to allocate the pty. The child's exit code is recorded by the
+# generated wrapper, since socat reports its own status. Refuses loudly
+# when socat isn't installed: falling back to plain mk would only test
+# the TTY refusal, not the command under test.
 mk_tty() {
   local rcfile="$T/tty-rc" cmdfile="$T/tty-cmd.sh" out="$T/tty-out" err="$T/tty-err" a
+  if ! command -v socat >/dev/null 2>&1; then
+    echo "mk_tty: socat isn't installed (needed for a pseudo-terminal)" >&2
+    exit 1
+  fi
   rm -f -- "$rcfile" "$out" "$err"
   {
     printf '#!/usr/bin/env bash\n'
@@ -102,18 +107,14 @@ mk_tty() {
     printf "printf '%%s' \"\$?\" > %q\n" "$rcfile"
   } > "$cmdfile"
   chmod +x "$cmdfile"
-  if command -v socat >/dev/null 2>&1; then
-    RC=0
-    bounded "$TEST_CMD_TIMEOUT" socat "OPEN:$out,creat,trunc" "EXEC:$cmdfile,pty,setsid,sane" < /dev/null > /dev/null 2>"$err" || RC=$?
-    if [[ -f "$rcfile" ]]; then
-      RC="$(cat "$rcfile")"
-    fi
-    OUT="$(cat "$out" 2>/dev/null || true)"
-    [[ -s "$err" ]] && OUT+=$'\n'"$(cat "$err")"
-    (( RC == 124 )) && OUT+=$'\n'"[timed out after ${TEST_CMD_TIMEOUT}s]"
-    return 0
+  RC=0
+  bounded "$TEST_CMD_TIMEOUT" socat "OPEN:$out,creat,trunc" "EXEC:$cmdfile,pty,setsid,sane" < /dev/null > /dev/null 2>"$err" || RC=$?
+  if [[ -f "$rcfile" ]]; then
+    RC="$(cat "$rcfile")"
   fi
-  mk "$@"
+  OUT="$(cat "$out" 2>/dev/null || true)"
+  [[ -s "$err" ]] && OUT+=$'\n'"$(cat "$err")"
+  (( RC == 124 )) && OUT+=$'\n'"[timed out after ${TEST_CMD_TIMEOUT}s]"
   return 0
 }
 
