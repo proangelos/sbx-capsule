@@ -213,21 +213,34 @@ check_vscode_settings() {
   return 0
 }
 
-# check_sbx_ssh  -- appends to PROBLEMS unless <vm>.sbx resolves, for the
-# ssh client VS Code uses (Windows' ssh.exe on WSL), through `sbx ssh proxy`
-# with host-key checking on and agent forwarding off. On WSL, also that the
-# copied known_hosts holds sbx's current host key. `ssh -G` only resolves
-# config; it connects to nothing.
+# check_sbx_ssh [client]  -- appends to PROBLEMS unless <vm>.sbx resolves,
+# for the ssh client named by $1 (default: Windows' ssh.exe on WSL, which
+# VS Code's Remote-SSH uses, else plain ssh), through exactly
+# `sbx ssh proxy %n` with host-key checking on, agent forwarding off and
+# UserKnownHostsFile not /dev/null. The ProxyCommand must match exactly:
+# ssh runs it through a shell, so a chained value ("sbx ssh proxy %n && ...")
+# would run extra commands. If sbx ever changes the exact ProxyCommand it
+# writes, this check fails loudly and make code / make ssh refuse rather
+# than trust an unrecognised form; see SECURITY.md. On WSL (default client
+# only), also that the copied known_hosts holds sbx's current host key.
+# `ssh -G` only resolves config; it connects to nothing.
+#
+# Limitations: this verifies only ProxyCommand, ForwardAgent,
+# StrictHostKeyChecking and the /dev/null UserKnownHostsFile case. It does
+# not verify UserKnownHostsFile contents, IdentitiesOnly/IdentityFile or
+# ProxyJump -- ~/.ssh/config must be trusted for those.
 check_sbx_ssh() {
-  local ssh=ssh out pc wsl_kh win_kh line setup
+  local ssh="${1:-ssh}" out pc wsl_kh win_kh line setup explicit=""
   setup="see README.md, \"Reviewing and editing a sandbox\""
-  if in_wsl; then ssh=/mnt/c/Windows/System32/OpenSSH/ssh.exe; fi
+  if [[ -n "${1:-}" ]]; then explicit=1; elif in_wsl; then ssh=/mnt/c/Windows/System32/OpenSSH/ssh.exe; fi
   if ! command -v "$ssh" >/dev/null 2>&1; then
     PROBLEMS+=("no ssh client at $ssh, which VS Code's Remote-SSH needs -- $setup"); return 0
   fi
   out="$("$ssh" -G sbx-capsule-probe.sbx 2>/dev/null | tr -d '\r' || true)"
   pc="$(sed -n 's/^proxycommand //p' <<< "$out")"
-  if [[ "$pc" != *sbx*"ssh proxy"* ]]; then
+  # Trailing whitespace only is tolerated; anything else must match exactly.
+  while [[ "$pc" == *[[:space:]] ]]; do pc="${pc%[[:space:]]}"; done
+  if [[ "$pc" != "sbx ssh proxy %n" ]]; then
     PROBLEMS+=("<vm>.sbx doesn't connect through sbx for $ssh -- run sbx setup ssh${WSL_DISTRO_NAME:+, then add the *.sbx block to the Windows SSH config}; $setup")
     return 0
   fi
@@ -235,7 +248,9 @@ check_sbx_ssh() {
     || PROBLEMS+=("SSH to <vm>.sbx forwards your agent (ForwardAgent) -- set ForwardAgent no for Host *.sbx")
   grep -qx 'stricthostkeychecking true' <<< "$out" \
     || PROBLEMS+=("SSH to <vm>.sbx doesn't check the host key strictly -- set StrictHostKeyChecking yes for Host *.sbx")
-  if in_wsl; then
+  grep -qi '^userknownhostsfile .*\(/dev/null\b\)' <<< "$out" \
+    && PROBLEMS+=("SSH to <vm>.sbx sets UserKnownHostsFile to /dev/null, so host keys are never checked -- remove /dev/null from UserKnownHostsFile for Host *.sbx")
+  if [[ -z "$explicit" ]] && in_wsl; then
     wsl_kh="$(ssh -G sbx-capsule-probe.sbx 2>/dev/null | sed -n 's/^userknownhostsfile \([^ ]*\).*/\1/p')"
     win_kh="$(sed -n 's/^userknownhostsfile \([^ ]*\).*/\1/p' <<< "$out")"
     [[ -n "$win_kh" ]] && win_kh="$(wslpath -u "$win_kh" 2>/dev/null || true)"
