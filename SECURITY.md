@@ -67,6 +67,7 @@ It helps to know what this tool does and doesn't enforce:
   [Reviewing and editing a sandbox](README.md#reviewing-and-editing-a-sandbox).
   `make doctor` audits each clone for config and hooks that would run on
   the host.
+- **SSH into a VM is checked, not trusted.** `make code`, `make doctor` and `make ssh` resolve `ssh -G <vm>.sbx` and require the `ProxyCommand` to be exactly `sbx ssh proxy %n` (trailing whitespace only), `ForwardAgent no`, `StrictHostKeyChecking yes`, and `UserKnownHostsFile` not `/dev/null`. The exact match is deliberate: `ssh` runs a `ProxyCommand` through a shell, so a chained value would run extra commands. If `sbx` ever changes the exact form it writes, these commands refuse (and `make doctor` reports it) rather than trust an unrecognised one. The check verifies only those four things: it does not verify `UserKnownHostsFile` contents, `IdentitiesOnly`/`IdentityFile` or `ProxyJump`, so `~/.ssh/config` must be trusted for those. `make ssh` also refuses without a terminal (stdin and stdout both a TTY), which prevents scripted VM starts but does not prove a human is present, and it audits a VM's mounts only as far as `check_host_exposure` does (writes to this checkout or a source checkout), not other writable mounts.
 - **VS Code in the VM still trusts its server there.** `make code` keeps
   VS Code's own window on your host, talking to a VS Code server inside
   the VM, which the agent can modify. That's a narrower channel than

@@ -186,6 +186,7 @@ make doctor                                    # check tools, sbx, .env and repo
 make new WITH="repo repo:branch ..." [TITLE=name] [PUSH_AS=branch] [AGENT=name]   # or EMPTY=1: no repos yet
 make run N=<n> [ARGS="..."] [FRESH=1] [AGENT=name]   # the agent in a Docker Sandbox VM
 make code N=<n>                                # VS Code, running inside that VM
+make ssh N=<n>                                 # a shell in that VM, in this terminal
 make stop N=<n>                                # stop its VM, keeping its state (ALL=1: every VM)
 make prune [YES=1]                             # remove VMs whose sandbox folder is gone
 make add N=<n> REPO="repo repo:branch ..."     # clone more repos into a sandbox
@@ -203,6 +204,7 @@ make help
 | `make new` | Creates the next numbered sandbox (`<n>/`, or `<n>-<TITLE>/`) with a clone of each repo. With no repos to clone, or with `EMPTY=1`, the sandbox starts empty, for `make add` to fill. `AGENT=<name>` gives it its own agent (see [Choosing an agent](#choosing-an-agent)). |
 | `make run` | Starts the sandbox's agent (its own, else `AGENT`) in its VM, creating the VM on first use and reattaching after. `ARGS` are extra arguments for the agent. `FRESH=1` removes the sandbox's VM first and creates a new one from your current `.env`, to pick up a changed `AGENT` or `SBX_CREATE_FLAGS`: the sandbox's files stay, the agent's history inside the VM goes. `AGENT=<name>` makes that the sandbox's own agent (with `FRESH=1` if its VM runs another). Refuses to start while any sbx VM can write this checkout (outside its sandbox folders) or a source checkout, or while sbx forwards your SSH agent with `AGENT_GIT_PUSH=no` or mounts your agent's skills store writable (`skills.defaultMode=readwrite`) (see Troubleshooting). |
 | `make code` | Opens the sandbox in VS Code, with VS Code itself (Git, terminals, extensions) running inside its VM, so nothing the agent wrote runs on your host. If the sandbox has no VM yet, creates it first, with the same agent, mounts and create flags as `make run` (the sandbox's own agent, else `AGENT`, including a profile's `CREATE_FLAGS`), but without attaching the agent (`make run N=<n>` attaches to it later). Needs a one-time setup -- see [Reviewing and editing a sandbox](#reviewing-and-editing-a-sandbox). Refuses, listing why, if VS Code or SSH would pass your credentials into the VM; nothing is created when it refuses. |
+| `make ssh` | SSHes into the sandbox's VM in this terminal: an interactive shell in the VM's workspace. If the sandbox has no VM yet, creates it first, with the same agent, mounts and create flags as `make code` (the sandbox's own agent, else `AGENT`, including a profile's `CREATE_FLAGS`); `AGENT=<name>` on a fresh sandbox saves that as its own agent, as for `make code`. SSHing to a stopped VM starts it. Needs only `sbx setup ssh` (step 2 of the one-time setup below; the Windows-`ssh.exe` block and VS Code settings are `make code`-only), and a terminal: it refuses without one. Refuses, listing why, if SSH would pass your credentials into the VM; nothing is created when it refuses. |
 | `make stop` | Stops a sandbox's VM without removing it. The agent's history and settings inside the VM are kept, and `make run` starts it again. `ALL=1` stops every running VM this checkout made. The sandbox's files are on the host, so they're never affected. |
 | `make prune` | Removes the VMs left over from sandboxes that are gone (a sandbox folder removed by hand, or destroyed while `sbx` wasn't installed), so `make new` can use their numbers again. Lists them and asks once; `YES=1` skips the question. Only ever this checkout's VMs, never other `sbx` VMs on the machine. |
 | `make add` | Clones more repos into an existing sandbox, the same way `make new` would. Shows up in a running VM immediately. |
@@ -304,7 +306,8 @@ of an agent profile (see [Kit-based agents and
 profiles](#kit-based-agents-and-profiles)). It defaults to `claude`.
 
 - **One sandbox, its own agent.** `make new AGENT=<name>`,
-  `make run N=<n> AGENT=<name>` or `make code N=<n> AGENT=<name>` gives
+  `make run N=<n> AGENT=<name>`, `make code N=<n> AGENT=<name>` or
+  `make ssh N=<n> AGENT=<name>` (on a fresh sandbox) gives
   that sandbox its own agent: it's saved outside the sandbox
   (`.state/<n>/agent`), and from then on `.env`'s `AGENT` no longer decides
   it. `<name>` is anything `AGENT` accepts. Only
@@ -422,8 +425,11 @@ VM:
   or a terminal in the VM still runs it. Needs the one-time setup below. VS Code installed
   as a Flatpak isn't supported (Remote-SSH inside it can't run `sbx` on the
   host), and `make code` refuses it: use Microsoft's .deb, .rpm or tarball.
-- **A terminal: `sbx exec -it <vm> bash`** (the VM name is in `make list`),
-  or `ssh <vm>.sbx` after `sbx setup ssh`. Review, commit and rebase there.
+- **A terminal: `make ssh N=<n>`** opens a shell in the VM's workspace in
+  this terminal, creating the VM if there isn't one yet and starting a
+  stopped one. Review, commit and rebase there. It needs only `sbx setup
+  ssh` (step 2 below); the raw `ssh <vm>.sbx` and `sbx exec -it <vm> bash`
+  forms work too, once `sbx setup ssh` has run.
   On the host, an editor that reads no project config, such as `nano`, is
   fine; `cd` into a clone with a git-aware prompt is not, since the prompt
   runs `git status` there.
@@ -437,6 +443,8 @@ Never attach an editor or shell to a VM made by hand with `sbx create ...
 itself, and `make run` refuses while one exists.
 
 ### One-time setup for `make code`
+
+`make ssh` needs only step 2 (`sbx setup ssh`); the rest is for VS Code.
 
 1. Install VS Code's Remote-SSH extension (`ms-vscode-remote.remote-ssh`).
 2. Run `sbx setup ssh` once (experimental in sbx v0.50.1). It adds a

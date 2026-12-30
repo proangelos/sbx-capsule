@@ -21,6 +21,12 @@ how to migrate.
 
 ### Added
 
+- `make ssh N=<n>`: SSHes into a sandbox's VM in this terminal (an interactive shell in the VM's workspace), creating the VM first if there isn't one and starting a stopped one. Needs only `sbx setup ssh`; `AGENT=<name>` on a fresh sandbox saves that as its own agent, as for `make code`. Refuses without a terminal.
+
+### Security
+
+- `check_sbx_ssh` (used by `make code`, `make doctor` and `make ssh`) now requires the resolved `ProxyCommand` to be exactly `sbx ssh proxy %n` (trailing whitespace only), so a shell-chained value no longer passes, and refuses `UserKnownHostsFile /dev/null`. If `sbx` ever changes the exact `ProxyCommand` it writes, `make code` / `make ssh` refuse and `make doctor` reports it, rather than trusting an unrecognised form.
+
 - `make copy-in N=<n> FROM=<host path> [TO=workspace-docs/import] [BIG=1] [YES=1]`: copies a host file or folder into a sandbox, landing in `$TO/<YYYYmmdd-HHMMSS>/<basename of FROM>` (never overwriting), stopping the VM first and re-checking it stayed stopped.
 
 - `make export N=<n> REPO="<repo> ..." AS=<branch> [YES=1]`: takes a
